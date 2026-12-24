@@ -1,0 +1,239 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, FlatList, ScrollView, StyleSheet, Platform, StatusBar } from 'react-native';
+import { groups as getGroups, results, isFinished } from '../engine';
+import { createSession, setPlayer, tick, resume, PLAYER_TEAM } from './session';
+import Profile from './Profile';
+import OrderBar, { TimeControl } from './OrderBar';
+import { Meter, FadeIn, Pressy } from './kit';
+import { buildFeed, buildRoster } from './feed';
+import { C, R, SP, NUM, F, KIND } from './theme';
+import { fmtTime, fmtGap, energyColor } from './format';
+
+const ROLE = { lider: 'Líder', sprinter: 'Sprinter', gregario: 'Gregário' };
+const ORDER = { seguir: 'Segue', atacar: 'Ataca', esperar_sprint: 'Espera sprint', controlar: 'Controla', proteger: 'Protege', fuga: 'Em fuga', poupar: 'Poupa' };
+
+const TOP = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 8 : 52;
+
+export default function RaceScreen() {
+  const session = useRef(null);
+  const run = useRef(1);
+  if (!session.current) session.current = createSession({ seed: run.current });
+  const s = session.current;
+  const [, setVersion] = useState(0);
+  const [speed, setSpeed] = useState(1);
+  const [mode, setMode] = useState('importante');
+  const bump = () => setVersion((v) => v + 1);
+  const strip = useRef(null);
+  const finished = isFinished(s.state);
+
+  useEffect(() => {
+    if (speed === 0 || finished) return undefined;
+    const id = setInterval(() => {
+      tick(s);
+      if (s.paused) setSpeed(0);
+      bump();
+    }, 1000 / speed);
+    return () => clearInterval(id);
+  }, [speed, s, finished]);
+
+  const onSpeed = (v) => {
+    if (v > 0 && s.paused) resume(s);
+    setSpeed(v);
+  };
+  const novaCorrida = () => {
+    run.current += 1;
+    session.current = createSession({ seed: run.current });
+    setSpeed(1);
+    bump();
+  };
+
+  const state = s.state;
+  const paused = s.paused && !finished;
+  const gs = getGroups(state);
+  const leader = state.riders.find((r) => r.teamId === PLAYER_TEAM && r.role === 'lider');
+  const myIdx = gs.findIndex((g) => g.riderIds.includes(leader.id));
+  const nameOf = (id) => state.riders.find((r) => r.id === id)?.name ?? id;
+  const teamNames = Object.fromEntries(s.field.teams.map((t) => [t.id, t.name]));
+  const feed = mode === 'equipa' ? [] : buildFeed(state.log, state.riders, PLAYER_TEAM, mode, 40, state.course.totalKm - 40, teamNames);
+  const roster = mode === 'equipa' ? buildRoster(state, gs, PLAYER_TEAM) : [];
+  const myTeamName = teamNames[PLAYER_TEAM];
+  const final = finished ? results(state) : null;
+  const myPos = final ? final.find((r) => r.riderId === leader.id).position : null;
+  const here = gs[myIdx];
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? 'Momento-chave: ordens' : state.course.name}</Text>
+          <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
+        </View>
+        {finished ? null : <TimeControl speed={speed} onSpeed={onSpeed} />}
+      </View>
+      <View style={styles.progress}><Meter value={state.km / state.course.totalKm} color={C.accent} height={3} /></View>
+
+      <Profile course={state.course} km={state.km} groups={gs} myGroupIndex={myIdx} />
+
+      <View style={styles.leader}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.leaderName} numberOfLines={1}>{leader.name}</Text>
+          <Text style={[styles.sub, NUM]}>
+            {myIdx === 0 ? 'Grupo da frente' : `${myIdx + 1}.º grupo, ${fmtGap(here.gapSec)}`}, {here.riderIds.length} {here.riderIds.length === 1 ? 'ciclista' : 'ciclistas'}
+          </Text>
+          <Text style={[styles.sub, NUM]}>Forma {leader.forma} · Fadiga {leader.fadiga} · Moral {leader.moral}</Text>
+        </View>
+        <View style={styles.energyBox}>
+          <Text style={[styles.energy, { color: energyColor(leader.energy) }]}>{Math.round(leader.energy)}</Text>
+          <Text style={styles.sub}>energia</Text>
+        </View>
+      </View>
+      <View style={styles.energyBar}><Meter value={leader.energy / 100} color={energyColor(leader.energy)} height={4} /></View>
+
+      <ScrollView ref={strip} horizontal showsHorizontalScrollIndicator={false} style={styles.groupsScroll} contentContainerStyle={styles.groups}>
+        {gs.map((g, i) => (
+          <View
+            key={i}
+            onLayout={i === myIdx ? (e) => strip.current?.scrollTo({ x: e.nativeEvent.layout.x > 200 ? e.nativeEvent.layout.x - SP.lg : 0, animated: true }) : undefined}
+            style={[styles.group, i === myIdx && styles.groupMine]}
+            accessibilityLabel={`${i === myIdx ? 'O teu grupo: ' : ''}${g.riderIds.length} ciclistas, ${fmtGap(g.gapSec)}`}
+          >
+            <Text style={[styles.groupGap, NUM, i === myIdx && { color: C.accent }]}>{fmtGap(g.gapSec)}</Text>
+            <Text style={[styles.groupN, NUM, i === myIdx && { color: C.accent }]}>{g.riderIds.length}</Text>
+          </View>
+        ))}
+      </ScrollView>
+
+      {finished ? (
+        <FlatList
+          style={styles.feed}
+          data={final.slice(0, 10)}
+          keyExtractor={(r) => r.riderId}
+          ListHeaderComponent={
+            <View style={styles.result}>
+              <Text style={styles.resultPos}>O teu líder terminou em <Text style={{ color: C.accent }}>{myPos}.º</Text></Text>
+              <Pressy onPress={novaCorrida} accessibilityLabel="Nova corrida" style={styles.again}><Text style={styles.againText}>Nova corrida</Text></Pressy>
+            </View>
+          }
+          renderItem={({ item }) => {
+            const mine = item.riderId === leader.id;
+            return (
+              <View style={styles.rrow}>
+                <Text style={[styles.rpos, NUM, mine && { color: C.accent }]}>{item.position}</Text>
+                <Text style={[styles.rname, mine && { color: C.accent, fontWeight: '700' }]} numberOfLines={1}>{nameOf(item.riderId)} <Text style={styles.rteam}>{item.teamId}</Text></Text>
+                <Text style={[styles.rtime, NUM]}>{fmtTime(item.timeSec)}</Text>
+              </View>
+            );
+          }}
+        />
+      ) : (
+        <View style={{ flex: 1 }}>
+          <View style={styles.feedHead}>
+            <Text style={styles.feedTitle}>Relato</Text>
+            <View style={styles.modes}>
+              {[['importante', 'O que importa'], ['tudo', 'Tudo'], ['equipa', 'Equipa']].map(([id, label]) => (
+                <Pressy key={id} onPress={() => setMode(id)} selected={mode === id} accessibilityLabel={`Relato: ${label}`} style={[styles.mode, mode === id && styles.modeOn]}>
+                  <Text style={[styles.modeText, mode === id && styles.modeTextOn]}>{label}</Text>
+                </Pressy>
+              ))}
+            </View>
+          </View>
+          {mode === 'equipa' ? (
+            <FlatList
+              style={styles.feed}
+              data={roster}
+              keyExtractor={(r) => r.id}
+              ListHeaderComponent={<Text style={styles.teamTitle}>{myTeamName}</Text>}
+              renderItem={({ item: r }) => (
+                <View style={styles.rosterRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rosterName} numberOfLines={1}>{r.name}</Text>
+                    <Text style={[styles.cause, NUM]} numberOfLines={1}>
+                      {ROLE[r.role] ?? r.role} · {ORDER[r.order] ?? r.order} · {r.groupIndex === 0 ? 'grupo da frente' : `${r.groupIndex + 1}.º grupo, ${fmtGap(r.gapSec)}`}
+                    </Text>
+                  </View>
+                  <View style={styles.rosterEnergy}>
+                    <Text style={[styles.rosterNum, NUM, { color: energyColor(r.energy) }]}>{Math.round(r.energy)}</Text>
+                    <Meter value={r.energy / 100} color={energyColor(r.energy)} height={3} />
+                  </View>
+                </View>
+              )}
+            />
+          ) : (
+            <FlatList
+              style={styles.feed}
+              data={feed}
+              keyExtractor={(e) => e.key}
+              ListEmptyComponent={<Text style={styles.empty}>{mode === 'importante' ? 'Nada de relevante até agora.' : 'A corrida vai começar.'}</Text>}
+              renderItem={({ item, index }) => (
+                <FadeIn style={[styles.event, index > 3 && { opacity: 0.6 }]}>
+                  <Text style={[styles.eventKm, NUM, { color: item.mine ? C.accent : KIND[item.kind] ?? C.muted }]}>{Math.round(item.km)}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.eventText}>
+                      {item.name ? <Text style={item.mine ? styles.mineName : styles.rivalName}>{item.name}</Text> : null}
+                      {item.name ? ' ' : ''}
+                      {item.rest}
+                      {item.name && !item.mine ? <Text style={styles.cause}>{`  ${item.teamName}`}</Text> : null}
+                    </Text>
+                    <Text style={styles.cause}>{item.cause}</Text>
+                  </View>
+                </FadeIn>
+              )}
+            />
+          )}
+        </View>
+      )}
+
+      {finished ? null : <OrderBar highlight={paused} player={s.player} onPlayer={(p) => { setPlayer(s, p); bump(); }} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.bg, paddingTop: TOP },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SP.lg, paddingBottom: SP.sm, gap: SP.md },
+  race: { fontSize: 14, color: C.muted },
+  km: { fontFamily: F.display, fontSize: 40, lineHeight: 42, color: C.text },
+  kmTotal: { fontFamily: F.semi, fontSize: 20, color: C.muted },
+  progress: { paddingHorizontal: SP.lg, paddingBottom: SP.sm },
+  leader: { flexDirection: 'row', alignItems: 'flex-start', gap: SP.md, paddingHorizontal: SP.lg, paddingTop: SP.sm },
+  leaderName: { fontFamily: F.display, fontSize: 24, lineHeight: 28, color: C.text },
+  sub: { fontSize: 14, color: C.muted, marginTop: 2 },
+  energyBox: { alignItems: 'flex-end' },
+  energy: { fontFamily: F.display, fontSize: 44, lineHeight: 46 },
+  energyBar: { paddingHorizontal: SP.lg, paddingTop: SP.sm },
+  groupsScroll: { flexGrow: 0, minHeight: 44, marginTop: SP.xs },
+  groups: { paddingHorizontal: SP.lg, gap: SP.xl, alignItems: 'center' },
+  group: { flexDirection: 'row', alignItems: 'baseline', gap: SP.xs, paddingVertical: SP.sm, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  groupMine: { borderBottomColor: C.accent },
+  groupGap: { fontSize: 14, color: C.muted },
+  groupN: { fontFamily: F.display, fontSize: 20, color: C.text },
+  feedHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingTop: SP.xs, paddingBottom: 0, borderTopWidth: 1, borderTopColor: C.line, marginTop: SP.xs },
+  feedTitle: { fontFamily: F.display, fontSize: 22, color: C.text },
+  modes: { flexDirection: 'row', gap: SP.xs },
+  mode: { minHeight: 36, paddingHorizontal: SP.md, justifyContent: 'center', borderRadius: R.sm },
+  modeOn: { backgroundColor: C.surface },
+  modeText: { fontSize: 14, color: C.muted },
+  modeTextOn: { color: C.text, fontWeight: '700' },
+  feed: { flex: 1, paddingHorizontal: SP.lg },
+  mineName: { color: C.accent, fontWeight: '700' },
+  rivalName: { color: C.text, fontWeight: '600' },
+  teamTitle: { fontFamily: F.display, fontSize: 18, color: C.muted, paddingTop: SP.sm },
+  rosterRow: { flexDirection: 'row', alignItems: 'center', gap: SP.md, paddingVertical: SP.sm, borderBottomWidth: 1, borderBottomColor: C.line },
+  rosterName: { fontSize: 16, color: C.text, fontWeight: '600' },
+  rosterEnergy: { width: 56, alignItems: 'flex-end', gap: 4 },
+  rosterNum: { fontFamily: F.display, fontSize: 22, lineHeight: 24 },
+  empty: { color: C.muted, paddingVertical: SP.lg, fontSize: 15 },
+  event: { flexDirection: 'row', gap: SP.md, paddingVertical: SP.sm },
+  eventKm: { width: 38, fontFamily: F.display, fontSize: 22, lineHeight: 24, textAlign: 'right' },
+  eventText: { fontSize: 15, color: C.text, lineHeight: 21 },
+  cause: { fontSize: 13, color: C.muted, marginTop: 1, lineHeight: 18 },
+  result: { paddingVertical: SP.lg, gap: SP.md },
+  resultPos: { fontFamily: F.display, fontSize: 34, color: C.text },
+  again: { minHeight: 48, borderRadius: R.md, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
+  againText: { fontSize: 16, fontWeight: '700', color: C.onAccent },
+  rrow: { flexDirection: 'row', alignItems: 'baseline', gap: SP.md, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: C.line },
+  rpos: { width: 26, fontFamily: F.display, fontSize: 20, color: C.muted },
+  rname: { flex: 1, fontSize: 16, color: C.text },
+  rteam: { fontSize: 13, color: C.muted },
+  rtime: { fontSize: 15, color: C.muted },
+});
