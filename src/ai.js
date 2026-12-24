@@ -48,6 +48,28 @@ function plannedBreaks(state, team, teamId, climb, bestTeamId) {
   return out;
 }
 
+// Ataques do líder nos momentos-chave, decididos pela semente e escalonados (nem todos saem no mesmo km):
+// - ataque de longe por volta dos "faltam 30 km" (cerca de 1 líder em cada 4, com energia ≥ 45), 5 a 9 km;
+// - na subida final: com energia ≥ 70 sai logo ao início; entre 32 e 70 sai com probabilidade crescente com a energia, 0 a 2 km depois; dura 2 a 4 km.
+function leaderAttacks(state, leader, teamId, climb, climbEnd) {
+  const seed = state.seed;
+  const km = state.km;
+  const farStart = state.course.totalKm - 30 + Math.floor(roll(seed, `${teamId}|longeKm`) * 3);
+  if (climb - farStart > 6 && leader.energy >= 45 && roll(seed, `${teamId}|longe`) < 0.25) {
+    const length = 5 + Math.floor(roll(seed, `${teamId}|longeDura`) * 5);
+    if (km >= farStart && km < Math.min(farStart + length, climb - 1)) return true;
+  }
+  if (leader.energy < 32) return false;
+  const eager = leader.energy >= 70;
+  // Os favoritos atacam mais do que os líderes fracos: 1.º do ranking × 1, último × 0,55.
+  const ranking = state.riders.filter((r) => r.role === 'lider').sort((a, b) => score(b) - score(a));
+  const q = ranking.length > 1 ? 1 - ranking.findIndex((r) => r.id === leader.id) / (ranking.length - 1) : 1;
+  if (!eager && roll(seed, `${teamId}|sobe`) >= Math.min(1, (0.4 + ((leader.energy - 32) * 0.6) / 38) * (0.55 + 0.45 * q))) return false;
+  const start = climb + (eager ? 0 : Math.floor(roll(seed, `${teamId}|sobeKm`) * 3));
+  const length = 2 + Math.floor(roll(seed, `${teamId}|sobeDura`) * 3);
+  return km >= start && km < Math.min(start + length, climbEnd);
+}
+
 export function aiOrders(state, teamId) {
   const team = state.riders.filter((r) => r.teamId === teamId && !r.finished);
   if (team.length === 0) return {};
@@ -64,6 +86,6 @@ export function aiOrders(state, teamId) {
 
   const leader = team.find((r) => r.role === 'lider');
   if (leader && planned[leader.id]) riders[leader.id] = planned[leader.id];
-  else if (leader) riders[leader.id] = state.km >= climb && state.km < climbEnd && leader.energy >= 50 ? 'atacar' : 'seguir';
+  else if (leader) riders[leader.id] = leaderAttacks(state, leader, teamId, climb, climbEnd) ? 'atacar' : 'seguir';
   return { riders };
 }

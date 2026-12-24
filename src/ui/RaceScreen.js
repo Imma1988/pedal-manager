@@ -5,7 +5,7 @@ import { createSession, setPlayer, tick, resume, PLAYER_TEAM } from './session';
 import Profile from './Profile';
 import OrderBar, { TimeControl } from './OrderBar';
 import { Meter, FadeIn, Pressy } from './kit';
-import { buildFeed, buildRoster } from './feed';
+import { buildFeed, buildRoster, buildGroupInfo } from './feed';
 import { kmDelay, DELAY } from './pacing';
 import { C, R, SP, NUM, F, KIND } from './theme';
 import { fmtTime, fmtGap, energyColor } from './format';
@@ -23,6 +23,7 @@ export default function RaceScreen() {
   const [, setVersion] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [mode, setMode] = useState('importante');
+  const [openGroup, setOpenGroup] = useState(null);
   const bump = () => setVersion((v) => v + 1);
   const strip = useRef(null);
   const hold = useRef(DELAY.minor); // quanto tempo o km actual fica no ecrã (s a ×1)
@@ -33,7 +34,10 @@ export default function RaceScreen() {
     let id;
     const loop = () => {
       const events = tick(s);
-      if (s.paused) setSpeed(0);
+      if (s.paused) {
+        setSpeed(0);
+        setOpenGroup(null);
+      }
       bump();
       if (s.paused) return;
       const mine = (rid) => s.state.riders.find((r) => r.id === rid)?.teamId === PLAYER_TEAM;
@@ -64,6 +68,8 @@ export default function RaceScreen() {
   const nameOf = (id) => state.riders.find((r) => r.id === id)?.name ?? id;
   const teamNames = Object.fromEntries(s.field.teams.map((t) => [t.id, t.name]));
   const feed = mode === 'equipa' ? [] : buildFeed(state.log, state.riders, PLAYER_TEAM, mode, 40, state.course.totalKm - 40, teamNames);
+  const ginfo = buildGroupInfo(state, gs, PLAYER_TEAM, teamNames);
+  const gOpen = openGroup !== null ? ginfo[openGroup] : null;
   const roster = mode === 'equipa' ? buildRoster(state, gs, PLAYER_TEAM) : [];
   const myTeamName = teamNames[PLAYER_TEAM];
   const final = finished ? results(state) : null;
@@ -103,14 +109,36 @@ export default function RaceScreen() {
           <View
             key={i}
             onLayout={i === myIdx ? (e) => strip.current?.scrollTo({ x: e.nativeEvent.layout.x > 200 ? e.nativeEvent.layout.x - SP.lg : 0, animated: true }) : undefined}
-            style={[styles.group, i === myIdx && styles.groupMine]}
-            accessibilityLabel={`${i === myIdx ? 'O teu grupo: ' : ''}${g.riderIds.length} ciclistas, ${fmtGap(g.gapSec)}`}
           >
-            <Text style={[styles.groupGap, NUM, i === myIdx && { color: C.accent }]}>{fmtGap(g.gapSec)}</Text>
-            <Text style={[styles.groupN, NUM, i === myIdx && { color: C.accent }]}>{g.riderIds.length}</Text>
+            <Pressy
+              onPress={() => setOpenGroup(openGroup === i ? null : i)}
+              selected={openGroup === i}
+              accessibilityLabel={`${i === myIdx ? 'O teu grupo: ' : ''}${g.riderIds.length} ciclistas, ${fmtGap(g.gapSec)}${ginfo[i]?.star ? `, com ${ginfo[i].star.name}` : ''}. Toca para ver quem vai no grupo`}
+              style={[styles.group, i === myIdx && styles.groupMine, openGroup === i && styles.groupOpen]}
+            >
+              <Text style={[styles.groupGap, NUM, i === myIdx && { color: C.accent }]}>{fmtGap(g.gapSec)}</Text>
+              <Text style={[styles.groupN, NUM, i === myIdx && { color: C.accent }]}>{g.riderIds.length}</Text>
+              {ginfo[i]?.star ? <Text style={[styles.groupStar, ginfo[i].star.mine && { color: C.accent }]} numberOfLines={1}>{ginfo[i].star.name.split(' ').slice(-1)[0]}</Text> : null}
+            </Pressy>
           </View>
         ))}
       </ScrollView>
+      {gOpen && !finished ? (
+        <View style={styles.groupPanel}>
+          <Text style={styles.groupPanelTitle}>{gOpen.index === 0 ? 'Grupo da frente' : `${gOpen.index + 1}.º grupo, ${fmtGap(gOpen.gapSec)}`} · {gOpen.size} {gOpen.size === 1 ? 'ciclista' : 'ciclistas'}</Text>
+          <ScrollView style={{ maxHeight: 92 }}>
+            {gOpen.riders.filter((r) => r.role !== 'gregario' || r.mine).map((r) => (
+              <View key={r.id} style={styles.groupRow}>
+                <Text style={[styles.groupRowName, r.mine && styles.mineName]} numberOfLines={1}>{r.name}</Text>
+                <Text style={styles.cause} numberOfLines={1}>{ROLE[r.role] ?? r.role} · {r.teamName}</Text>
+              </View>
+            ))}
+            {gOpen.riders.filter((r) => r.role === 'gregario' && !r.mine).length > 0 ? (
+              <Text style={styles.cause}>+ {gOpen.riders.filter((r) => r.role === 'gregario' && !r.mine).length} gregários de outras equipas</Text>
+            ) : null}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {finished ? (
         <FlatList
@@ -175,7 +203,7 @@ export default function RaceScreen() {
               ListEmptyComponent={<Text style={styles.empty}>{mode === 'importante' ? 'Nada de relevante até agora.' : 'A corrida vai começar.'}</Text>}
               renderItem={({ item, index }) => (
                 <FadeIn style={[styles.event, index > 3 && { opacity: 0.6 }]}>
-                  <Text style={[styles.eventKm, NUM, { color: item.mine ? C.accent : KIND[item.kind] ?? C.muted }]}>{Math.round(item.km)}</Text>
+                  <Text style={[styles.eventKm, NUM, { color: item.mine || item.kind === 'momento' ? C.accent : KIND[item.kind] ?? C.muted }]}>{Math.round(item.km)}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.eventText}>
                       {item.name ? <Text style={item.mine ? styles.mineName : styles.rivalName}>{item.name}</Text> : null}
@@ -214,6 +242,12 @@ const styles = StyleSheet.create({
   groups: { paddingHorizontal: SP.lg, gap: SP.xl, alignItems: 'center' },
   group: { flexDirection: 'row', alignItems: 'baseline', gap: SP.xs, paddingVertical: SP.sm, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   groupMine: { borderBottomColor: C.accent },
+  groupOpen: { backgroundColor: C.surface ?? C.line },
+  groupStar: { fontSize: 13, color: C.muted, maxWidth: 90 },
+  groupPanel: { marginHorizontal: SP.lg, marginTop: SP.xs, padding: SP.md, borderRadius: R.md, borderWidth: 1, borderColor: C.line, gap: SP.xs },
+  groupPanelTitle: { fontSize: 14, color: C.muted, marginBottom: SP.xs },
+  groupRow: { flexDirection: 'row', alignItems: 'baseline', gap: SP.sm, paddingVertical: 2 },
+  groupRowName: { fontSize: 15, color: C.text, fontWeight: '600', flexShrink: 1 },
   groupGap: { fontSize: 14, color: C.muted },
   groupN: { fontFamily: F.display, fontSize: 20, color: C.text },
   feedHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingTop: SP.xs, paddingBottom: 0, borderTopWidth: 1, borderTopColor: C.line, marginTop: SP.xs },

@@ -94,6 +94,62 @@ test('líder rival com energia 30 não ataca', () => {
   expect(aiOrders(s, 'T1').riders[leaderOf(s, 'T1').id]).toBe('seguir');
 });
 
+// Quem ataca na subida final com a energia habitual de quem lá chega (~40), por semente e equipa.
+function atacantesNaSubida(seed, energia) {
+  const out = new Set();
+  const f = generateField(1);
+  const s = createRace({ course: sampleClassic, riders: f.riders, playerTeamId: 'T0', seed });
+  for (const km of [188, 189, 190, 191, 192]) {
+    s.km = km;
+    for (const t of f.teams.filter((x) => x.id !== 'T0')) {
+      const l = leaderOf(s, t.id);
+      l.energy = energia;
+      if (aiOrders(s, t.id).riders[l.id] === 'atacar') out.add(`${seed}|${t.id}`);
+    }
+  }
+  return out;
+}
+
+test('com a energia normal à chegada à subida (~40), vários líderes rivais atacam, mas não todos', () => {
+  const por = [1, 2, 3, 4, 5, 6].map((seed) => atacantesNaSubida(seed, 40).size);
+  expect(Math.min(...por)).toBeGreaterThanOrEqual(2);
+  expect(Math.max(...por)).toBeLessThanOrEqual(8);
+});
+
+test('os ataques na subida não começam todos no mesmo km', () => {
+  const f = generateField(1);
+  const inicio = new Set();
+  for (const seed of [1, 2, 3, 4]) {
+    const s = createRace({ course: sampleClassic, riders: f.riders, playerTeamId: 'T0', seed });
+    for (const t of f.teams.filter((x) => x.id !== 'T0')) {
+      for (const km of [188, 189, 190, 191, 192]) {
+        s.km = km;
+        const l = leaderOf(s, t.id);
+        l.energy = 45;
+        if (aiOrders(s, t.id).riders[l.id] === 'atacar') { inicio.add(km); break; }
+      }
+    }
+  }
+  expect(inicio.size).toBeGreaterThanOrEqual(2);
+});
+
+test('em "faltam 30 km" alguns líderes tentam um ataque de longe', () => {
+  const f = generateField(1);
+  let tentativas = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const s = createRace({ course: sampleClassic, riders: f.riders, playerTeamId: 'T0', seed });
+    for (let km = 168; km < 188; km++) {
+      s.km = km;
+      for (const t of f.teams.filter((x) => x.id !== 'T0')) {
+        const l = leaderOf(s, t.id);
+        l.energy = 60;
+        if (aiOrders(s, t.id).riders[l.id] === 'atacar') tentativas += 1;
+      }
+    }
+  }
+  expect(tentativas).toBeGreaterThan(0);
+});
+
 test('não devolve ordens para equipas inexistentes nem para quem acabou', () => {
   const s = race();
   expect(aiOrders(s, 'T99')).toEqual({});

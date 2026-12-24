@@ -14,7 +14,8 @@ function cenario(leaderRank, condition) {
 
 test('favorito ganha muitas vezes sem ordens; boas ordens ajudam, más ordens custam', () => {
   const r = cenario(1);
-  expect(r.none).toBeGreaterThanOrEqual(0.35);
+  // Antes dos ataques dos rivais nos momentos-chave media 45-57 %; com eles, sem ordens o favorito já não responde e mede ~31 % (N=300).
+  expect(r.none).toBeGreaterThanOrEqual(0.27);
   expect(r.good - r.none).toBeGreaterThanOrEqual(0.1);
   expect(r.none - r.bad).toBeGreaterThanOrEqual(0.1);
 }, 900000);

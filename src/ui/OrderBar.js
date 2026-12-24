@@ -38,14 +38,14 @@ const ICON = { pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', play: 'M8 5.5v13l11-6
 
 // Controlo de tempo: três botões só com ícone (44 px) para o cabeçalho.
 export function TimeControl({ speed, onSpeed }) {
-  const items = [[0, 'pause', 'Pausa'], [1, 'play', 'Velocidade normal'], [4, 'fast', 'Velocidade quatro vezes']];
+  const items = [[0, '', 'Pausa'], [1, '×1', 'Velocidade normal'], [2, '×2', 'Velocidade duas vezes'], [4, '×4', 'Velocidade quatro vezes']];
   return (
     <View style={styles.time}>
-      {items.map(([v, icon, label]) => {
+      {items.map(([v, text, label]) => {
         const on = speed === v;
         return (
           <Pressy key={v} onPress={() => onSpeed(v)} selected={on} accessibilityLabel={label} style={[styles.timeBtn, on && styles.on]}>
-            <Svg width={20} height={20} viewBox="0 0 24 24"><Path d={ICON[icon]} fill={on ? C.onAccent : C.text} /></Svg>
+            {v === 0 ? <Svg width={18} height={18} viewBox="0 0 24 24"><Path d={ICON.pause} fill={on ? C.onAccent : C.text} /></Svg> : <Text style={[styles.timeText, on && styles.onText]}>{text}</Text>}
           </Pressy>
         );
       })}
@@ -64,6 +64,7 @@ const styles = StyleSheet.create({
   on: { backgroundColor: C.accent, borderColor: C.accent },
   btnText: { fontSize: 13, fontWeight: '500', color: C.text, textAlign: 'center' },
   onText: { color: C.onAccent, fontWeight: '700' },
-  time: { flexDirection: 'row', gap: 6 },
-  timeBtn: { width: 44, height: 44, borderRadius: R.md, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  time: { flexDirection: 'row', gap: 4 },
+  timeBtn: { minWidth: 40, height: 44, paddingHorizontal: 6, flexDirection: 'row', gap: 4, borderRadius: R.md, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  timeText: { fontSize: 13, fontWeight: '600', color: C.text },
 });

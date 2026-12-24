@@ -34,6 +34,19 @@ export function keyMoments(course) {
   return [...moments].filter((km) => km > 0).sort((a, b) => a - b);
 }
 
+// Porque é que a corrida pára neste km (texto para o relato).
+export function momentInfo(course, km) {
+  let start = 0;
+  for (const seg of course.segments) {
+    if (seg.type === 'subida' && seg.gradient >= 6 && Math.abs(start - 2 - km) < 1e-9) {
+      return `A subida decisiva começa daqui a 2 km (${seg.km} km a ${seg.gradient} %)`;
+    }
+    start += seg.km;
+  }
+  if (Math.abs(course.totalKm - 30 - km) < 1e-9) return 'Faltam 30 km para a meta';
+  return 'Momento-chave';
+}
+
 // Última subida do percurso: { start, end } em km, ou null se não houver.
 export function lastClimb(course) {
   let start = 0;

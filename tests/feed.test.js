@@ -1,4 +1,4 @@
-import { buildFeed, levelOf, buildRoster } from '../src/ui/feed';
+import { buildFeed, levelOf, buildRoster, buildGroupInfo } from '../src/ui/feed';
 import { createSession, tick, resume } from '../src/ui/session';
 import { isFinished } from '../src/engine';
 
@@ -101,4 +101,34 @@ test('buildRoster lista a minha equipa com função, energia, grupo e diferença
   expect(roster.map((r) => r.id)).toEqual(['A', 'S', 'G']); // líder, sprinter, gregários
   expect(roster[0]).toMatchObject({ name: 'Ana', role: 'lider', energy: 80, groupIndex: 1, gapSec: 10, order: 'seguir' });
   expect(roster[2]).toMatchObject({ groupIndex: 0, gapSec: 0, order: 'fuga' });
+});
+
+test('o momento-chave aparece no relato em todos os modos e no topo, com o motivo', () => {
+  const log = [ev('B', 'descolou', 10), { riderId: null, kind: 'momento', km: 170, text: 'Km 170: Faltam 30 km para a meta', cause: 'A corrida parou: dá as tuas ordens' }];
+  for (const mode of ['importante', 'tudo']) {
+    const f = buildFeed(log, riders, 'T0', mode);
+    expect(f[0]).toMatchObject({ kind: 'momento', km: 170, rest: 'Faltam 30 km para a meta', cause: 'A corrida parou: dá as tuas ordens', mine: false, name: null });
+  }
+});
+
+test('buildGroupInfo: favorito de cada grupo, lista ordenada e a minha equipa marcada', () => {
+  const rs = [
+    { id: 'L0', teamId: 'T0', role: 'lider', name: 'Leo Mota', attrs: { montanha: 70, classicas: 70 } },
+    { id: 'G0', teamId: 'T0', role: 'gregario', name: 'Gil Reis', attrs: { montanha: 50, classicas: 50 } },
+    { id: 'L1', teamId: 'T1', role: 'lider', name: 'Bruno Alves', attrs: { montanha: 90, classicas: 80 } },
+    { id: 'S1', teamId: 'T1', role: 'sprinter', name: 'Sara Lima', attrs: { montanha: 40, classicas: 60 } },
+    { id: 'G1', teamId: 'T1', role: 'gregario', name: 'Gui Pinto', attrs: { montanha: 55, classicas: 55 } },
+    { id: 'G2', teamId: 'T2', role: 'gregario', name: 'Eva Cruz', attrs: { montanha: 60, classicas: 50 } },
+  ];
+  const gs = [
+    { riderIds: ['L1', 'S1', 'G1', 'L0'], gapSec: 0 },
+    { riderIds: ['G0', 'G2'], gapSec: 95 },
+  ];
+  const info = buildGroupInfo({ riders: rs }, gs, 'T0', { T0: 'Minha', T1: 'Rival' });
+  expect(info).toHaveLength(2);
+  expect(info[0]).toMatchObject({ index: 0, size: 4, gapSec: 0, star: { id: 'L1', name: 'Bruno Alves', mine: false } });
+  expect(info[0].riders.map((r) => r.id)).toEqual(['L1', 'L0', 'S1', 'G1']); // líderes (melhor primeiro), sprinter, gregários
+  expect(info[0].riders.find((r) => r.id === 'L0')).toMatchObject({ mine: true, teamName: 'Minha' });
+  expect(info[1].star).toMatchObject({ id: 'G2', mine: false }); // sem líder nem sprinter: o melhor classificado
+  expect(info[1].riders.map((r) => r.id)).toEqual(['G2', 'G0']);
 });

@@ -1,7 +1,7 @@
 import { createRace, stepKm } from '../engine';
 import { aiOrders } from '../ai';
 import { generateField } from '../field';
-import { keyMoments, sampleClassic } from '../course';
+import { keyMoments, momentInfo, sampleClassic } from '../course';
 
 // Sessão de teste: junta o motor, as ordens da IA e as ordens do jogador. Sem React: testável em Node.
 export const PLAYER_TEAM = 'T0';
@@ -51,6 +51,8 @@ export function tick(session) {
   if (next !== undefined && session.state.km >= next) {
     session.nextMoment += 1;
     session.paused = true;
+    const km = Math.round(session.state.km);
+    session.state.log.push({ km, kind: 'momento', riderId: null, text: `Km ${km}: ${momentInfo(session.state.course, next)}`, cause: 'A corrida parou: dá as tuas ordens' });
   }
   return events;
 }
