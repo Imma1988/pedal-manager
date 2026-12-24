@@ -141,3 +141,21 @@ export function buildGroupInfo(state, groups, teamId, teamNames = {}) {
     return { index, size: riders.length, gapSec: g.gapSec, star: first ? { id: first.id, name: first.name, mine: first.mine } : null, riders };
   });
 }
+
+// Favoritos da prova: os líderes por força (montanha + clássicas), com o grupo onde vão. Sem energia: isso o director não vê.
+export function buildFavorites(state, groups, teamId, teamNames = {}) {
+  const where = new Map();
+  groups.forEach((g, i) => g.riderIds.forEach((id) => where.set(id, { groupIndex: i, gapSec: g.gapSec })));
+  return state.riders
+    .filter((r) => r.role === 'lider')
+    .sort((a, b) => rate(b) - rate(a))
+    .map((r, i) => ({
+      id: r.id,
+      name: r.name,
+      teamName: teamNames[r.teamId] ?? r.teamId,
+      mine: r.teamId === teamId,
+      rank: i + 1,
+      top: i < 3,
+      ...(where.get(r.id) ?? { groupIndex: 0, gapSec: 0 }),
+    }));
+}

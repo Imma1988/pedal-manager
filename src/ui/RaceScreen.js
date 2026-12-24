@@ -5,7 +5,7 @@ import { createSession, setPlayer, tick, resume, PLAYER_TEAM } from './session';
 import Profile from './Profile';
 import OrderBar, { TimeControl } from './OrderBar';
 import { Meter, FadeIn, Pressy } from './kit';
-import { buildFeed, buildRoster, buildGroupInfo } from './feed';
+import { buildFeed, buildRoster, buildGroupInfo, buildFavorites } from './feed';
 import { kmDelay, DELAY } from './pacing';
 import { C, R, SP, NUM, F, KIND } from './theme';
 import { fmtTime, fmtGap, energyColor } from './format';
@@ -67,9 +67,10 @@ export default function RaceScreen() {
   const myIdx = gs.findIndex((g) => g.riderIds.includes(leader.id));
   const nameOf = (id) => state.riders.find((r) => r.id === id)?.name ?? id;
   const teamNames = Object.fromEntries(s.field.teams.map((t) => [t.id, t.name]));
-  const feed = mode === 'equipa' ? [] : buildFeed(state.log, state.riders, PLAYER_TEAM, mode, 40, state.course.totalKm - 40, teamNames);
+  const feed = mode === 'equipa' || mode === 'favoritos' ? [] : buildFeed(state.log, state.riders, PLAYER_TEAM, mode, 40, state.course.totalKm - 40, teamNames);
   const ginfo = buildGroupInfo(state, gs, PLAYER_TEAM, teamNames);
   const gOpen = openGroup !== null ? ginfo[openGroup] : null;
+  const favorites = mode === 'favoritos' ? buildFavorites(state, gs, PLAYER_TEAM, teamNames) : [];
   const roster = mode === 'equipa' ? buildRoster(state, gs, PLAYER_TEAM) : [];
   const myTeamName = teamNames[PLAYER_TEAM];
   const final = finished ? results(state) : null;
@@ -165,16 +166,34 @@ export default function RaceScreen() {
       ) : (
         <View style={{ flex: 1 }}>
           <View style={styles.feedHead}>
-            <Text style={styles.feedTitle}>Relato</Text>
             <View style={styles.modes}>
-              {[['importante', 'O que importa'], ['tudo', 'Tudo'], ['equipa', 'Equipa']].map(([id, label]) => (
+              {[['importante', 'Importante'], ['tudo', 'Tudo'], ['equipa', 'Equipa'], ['favoritos', 'Favoritos']].map(([id, label]) => (
                 <Pressy key={id} onPress={() => setMode(id)} selected={mode === id} accessibilityLabel={`Relato: ${label}`} style={[styles.mode, mode === id && styles.modeOn]}>
                   <Text style={[styles.modeText, mode === id && styles.modeTextOn]}>{label}</Text>
                 </Pressy>
               ))}
             </View>
           </View>
-          {mode === 'equipa' ? (
+          {mode === 'favoritos' ? (
+            <FlatList
+              style={styles.feed}
+              data={favorites}
+              keyExtractor={(f) => f.id}
+              ListHeaderComponent={<Text style={styles.teamTitle}>Líderes por força</Text>}
+              renderItem={({ item: f }) => (
+                <View style={styles.rosterRow}>
+                  <Text style={[styles.favRank, NUM, f.top && { color: C.accent }]}>{f.rank}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.rosterName, f.mine && styles.mineName]} numberOfLines={1}>{f.name}</Text>
+                    <Text style={[styles.cause, NUM]} numberOfLines={1}>
+                      {f.teamName} · {f.groupIndex === 0 ? 'grupo da frente' : `${f.groupIndex + 1}.º grupo, ${fmtGap(f.gapSec)}`}
+                    </Text>
+                  </View>
+                  {f.top ? <Text style={styles.favTag}>Favorito</Text> : null}
+                </View>
+              )}
+            />
+          ) : mode === 'equipa' ? (
             <FlatList
               style={styles.feed}
               data={roster}
@@ -242,6 +261,8 @@ const styles = StyleSheet.create({
   groups: { paddingHorizontal: SP.lg, gap: SP.xl, alignItems: 'center' },
   group: { flexDirection: 'row', alignItems: 'baseline', gap: SP.xs, paddingVertical: SP.sm, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   groupMine: { borderBottomColor: C.accent },
+  favRank: { width: 24, fontFamily: F.display, fontSize: 20, color: C.muted },
+  favTag: { fontSize: 12, fontWeight: '700', color: C.accent },
   groupOpen: { backgroundColor: C.surface ?? C.line },
   groupStar: { fontSize: 13, color: C.muted, maxWidth: 90 },
   groupPanel: { marginHorizontal: SP.lg, marginTop: SP.xs, padding: SP.md, borderRadius: R.md, borderWidth: 1, borderColor: C.line, gap: SP.xs },
@@ -252,8 +273,8 @@ const styles = StyleSheet.create({
   groupN: { fontFamily: F.display, fontSize: 20, color: C.text },
   feedHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SP.lg, paddingTop: SP.xs, paddingBottom: 0, borderTopWidth: 1, borderTopColor: C.line, marginTop: SP.xs },
   feedTitle: { fontFamily: F.display, fontSize: 22, color: C.text },
-  modes: { flexDirection: 'row', gap: SP.xs },
-  mode: { minHeight: 36, paddingHorizontal: SP.md, justifyContent: 'center', borderRadius: R.sm },
+  modes: { flex: 1, flexDirection: 'row', gap: SP.xs },
+  mode: { flex: 1, minHeight: 36, paddingHorizontal: SP.xs, justifyContent: 'center', alignItems: 'center', borderRadius: R.sm },
   modeOn: { backgroundColor: C.surface },
   modeText: { fontSize: 14, color: C.muted },
   modeTextOn: { color: C.text, fontWeight: '700' },

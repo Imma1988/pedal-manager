@@ -1,4 +1,4 @@
-import { buildFeed, levelOf, buildRoster, buildGroupInfo } from '../src/ui/feed';
+import { buildFeed, levelOf, buildRoster, buildGroupInfo, buildFavorites } from '../src/ui/feed';
 import { createSession, tick, resume } from '../src/ui/session';
 import { isFinished } from '../src/engine';
 
@@ -131,4 +131,23 @@ test('buildGroupInfo: favorito de cada grupo, lista ordenada e a minha equipa ma
   expect(info[0].riders.find((r) => r.id === 'L0')).toMatchObject({ mine: true, teamName: 'Minha' });
   expect(info[1].star).toMatchObject({ id: 'G2', mine: false }); // sem líder nem sprinter: o melhor classificado
   expect(info[1].riders.map((r) => r.id)).toEqual(['G2', 'G0']);
+});
+
+test('buildFavorites ordena os líderes por força, marca o top 3 e não mostra a energia', () => {
+  const rs = [
+    { id: 'L0', teamId: 'T0', role: 'lider', name: 'Leo Mota', energy: 91, attrs: { montanha: 70, classicas: 70 } },
+    { id: 'L1', teamId: 'T1', role: 'lider', name: 'Bruno Alves', energy: 12, attrs: { montanha: 90, classicas: 80 } },
+    { id: 'L2', teamId: 'T2', role: 'lider', name: 'Rui Pires', energy: 55, attrs: { montanha: 60, classicas: 60 } },
+    { id: 'L3', teamId: 'T3', role: 'lider', name: 'Tomé Sá', energy: 70, attrs: { montanha: 80, classicas: 75 } },
+    { id: 'L4', teamId: 'T4', role: 'lider', name: 'Zé Lobo', energy: 70, attrs: { montanha: 50, classicas: 50 } },
+    { id: 'G1', teamId: 'T1', role: 'gregario', name: 'Gui Pinto', energy: 70, attrs: { montanha: 99, classicas: 99 } },
+  ];
+  const gs = [{ riderIds: ['L1', 'L3', 'G1'], gapSec: 0 }, { riderIds: ['L0', 'L2'], gapSec: 95 }, { riderIds: ['L4'], gapSec: 300 }];
+  const fav = buildFavorites({ riders: rs }, gs, 'T0', { T0: 'Minha', T1: 'Rival' });
+  expect(fav.map((f) => f.id)).toEqual(['L1', 'L3', 'L0', 'L2', 'L4']); // só líderes, do mais forte para o mais fraco
+  expect(fav.map((f) => f.rank)).toEqual([1, 2, 3, 4, 5]);
+  expect(fav.map((f) => f.top)).toEqual([true, true, true, false, false]);
+  expect(fav[0]).toMatchObject({ name: 'Bruno Alves', teamName: 'Rival', mine: false, groupIndex: 0, gapSec: 0 });
+  expect(fav[2]).toMatchObject({ mine: true, groupIndex: 1, gapSec: 95 });
+  expect(fav.every((f) => !('energy' in f))).toBe(true);
 });
