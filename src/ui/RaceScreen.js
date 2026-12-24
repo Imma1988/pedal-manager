@@ -6,6 +6,7 @@ import Profile from './Profile';
 import OrderBar, { TimeControl } from './OrderBar';
 import { Meter, FadeIn, Pressy } from './kit';
 import { buildFeed, buildRoster } from './feed';
+import { kmDelay, DELAY } from './pacing';
 import { C, R, SP, NUM, F, KIND } from './theme';
 import { fmtTime, fmtGap, energyColor } from './format';
 
@@ -24,16 +25,23 @@ export default function RaceScreen() {
   const [mode, setMode] = useState('importante');
   const bump = () => setVersion((v) => v + 1);
   const strip = useRef(null);
+  const hold = useRef(DELAY.minor); // quanto tempo o km actual fica no ecrã (s a ×1)
   const finished = isFinished(s.state);
 
   useEffect(() => {
     if (speed === 0 || finished) return undefined;
-    const id = setInterval(() => {
-      tick(s);
+    let id;
+    const loop = () => {
+      const events = tick(s);
       if (s.paused) setSpeed(0);
       bump();
-    }, 1000 / speed);
-    return () => clearInterval(id);
+      if (s.paused) return;
+      const mine = (rid) => s.state.riders.find((r) => r.id === rid)?.teamId === PLAYER_TEAM;
+      hold.current = kmDelay(events, mine, s.state.km, s.state.course.totalKm);
+      id = setTimeout(loop, (1000 * hold.current) / speed);
+    };
+    id = setTimeout(loop, (1000 * hold.current) / speed);
+    return () => clearTimeout(id);
   }, [speed, s, finished]);
 
   const onSpeed = (v) => {
@@ -43,6 +51,7 @@ export default function RaceScreen() {
   const novaCorrida = () => {
     run.current += 1;
     session.current = createSession({ seed: run.current });
+    hold.current = DELAY.minor;
     setSpeed(1);
     bump();
   };
