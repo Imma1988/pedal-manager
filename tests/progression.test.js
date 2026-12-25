@@ -1,6 +1,7 @@
 import { buildRiders } from '../src/data/teams2026';
+import { startGame } from '../src/game';
 import { ATTRS, mainAttr } from '../src/data/attributes';
-import { ageOf, initProgress, roomOf, potentialLabel, focusAttr, trainRider, ageRider } from '../src/progression';
+import { ageOf, initProgress, roomOf, potentialLabel, focusAttr, trainRider, ageRider, retireAndReplace, makeRookie } from '../src/progression';
 
 const base = buildRiders();
 const all = (seed) => base.map((r) => initProgress(r, seed));
@@ -185,5 +186,21 @@ describe('retireAndReplace', () => {
     expect(new Set(out.game.riders.map((r) => r.id)).size).toBe(out.game.riders.length);
     expect(new Set(out.game.riders.map((r) => r.name)).size).toBe(out.game.riders.length);
     expect(g.riders).toContain(velho); // original intacto
+  });
+});
+
+describe('ciclistas livres e contratos', () => {
+  test('ciclista livre na idade de reforma é removido sem rookie nem erro', () => {
+    const g0 = startGame(2);
+    const free = { ...g0.riders[0], teamId: 'FREE', reforma: 35, born: 2026 - 40 };
+    const g = { ...g0, season: 2, riders: [...g0.riders.filter((r) => r.id !== free.id), free], teams: g0.teams.map((t) => ({ ...t, riderIds: t.riderIds.filter((id) => id !== free.id) })) };
+    const { game, report } = retireAndReplace(g);
+    expect(game.riders.find((r) => r.id === free.id)).toBeUndefined();
+    expect(game.retired.map((r) => r.id)).toContain(free.id);
+    expect(report.rookies.filter((x) => x.teamId === 'FREE')).toHaveLength(0);
+  });
+  test('rookies saem com contrato de 3 épocas', () => {
+    const r = makeRookie({ id: 'T1' }, 'trep', 4, 0, 7);
+    expect(r.contractEnd).toBe(6);
   });
 });

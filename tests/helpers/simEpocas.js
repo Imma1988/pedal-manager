@@ -1,8 +1,10 @@
 import { startGame, startSeason, finishRace, newSeason, acceptOffer } from '../../src/game';
 import { mainAttr } from '../../src/data/attributes';
+import { renewAll } from '../../src/market';
 import { playRace } from './playRace';
 
-const abrir = (g) => {
+const abrir = (game) => {
+  const g = renewAll(game);
   const n = startSeason(g, 'normal');
   return n.finance.preseason ? startSeason(g, 'basico') : n;
 };

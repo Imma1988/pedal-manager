@@ -1,5 +1,6 @@
 import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, POINTS } from '../game';
-import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks } from '../finance';
+import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf } from '../finance';
+import { FREE_TEAM, SQUAD_MAX, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
 import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
 import { ageOf, focusAttr, potentialLabel } from '../progression';
@@ -30,6 +31,7 @@ export function dashboardModel(game) {
     nextRace: race ? { id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length } : null,
     report: game.report && game.calendar.every((c) => !c.done) ? seasonReport(game, names) : null,
     finance: financeBrief(game, mineIdx + 1),
+    marketReport: game.marketReport ?? null,
     hasInjured: game.riders.filter((r) => r.teamId === game.playerTeamId && !isAvailable(r)).length,
     myTeam: { rank: mineIdx + 1, points: st.teams[mineIdx].points, name: st.teams[mineIdx].name },
     teamTable: rows.filter((r, i) => i < 5 || r.mine),
@@ -206,7 +208,8 @@ export function allAuto(game) {
 // Pré-época: nível de treino, custos e objetivos.
 export function preseasonModel(game) {
   const f = game.finance;
-  const pay = payroll(game.riders.filter((r) => r.teamId === game.playerTeamId));
+  const pay = payroll(activeSquad(game));
+  const problems = squadProblems(activeSquad(game));
   const available = availableBudget(game);
   const ok = new Set(affordableLevels(available));
   return {
@@ -221,6 +224,38 @@ export function preseasonModel(game) {
     selected: f.level,
     reputation: f.reputation,
     lastSeason: f.lastSeason,
+    problems,
+    canStart: problems.length === 0,
+    pendingCount: (game.pendingMoves ?? []).length,
+  };
+}
+
+// Mercado: renovações, livres, outras equipas e vendas. Tudo calculado a partir de `game`; as ações são as de src/market.js.
+export function marketModel(game) {
+  const season = game.season;
+  const row = (r) => ({ id: r.id, name: r.name, type: r.type, typeLabel: SPECIALTY[r.type], age: ageOf(season, r.born), ovr: topAttr(r) });
+  const byOvr = (a, b) => b.ovr - a.ovr || (a.name < b.name ? -1 : 1);
+  const active = activeSquad(game);
+  const reserve = game.finance.reserve;
+  const buyReason = (id, price) => (price > reserve ? 'Reserva insuficiente' : active.length >= SQUAD_MAX ? 'Plantel cheio' : buyRider(game, id) === game ? 'Indisponível' : null);
+  const names = teamName(game);
+  const mine = game.riders.filter((r) => r.teamId === game.playerTeamId);
+  const leaders = new Set(game.teams.filter((t) => t.id !== game.playerTeamId).map((t) => teamLeaderId(game.riders.filter((r) => r.teamId === t.id))));
+  const rival = game.riders.filter((r) => r.teamId !== game.playerTeamId && r.teamId !== FREE_TEAM && !leaders.has(r.id) && !isExpired(r, season));
+  const free = game.riders.filter((r) => r.teamId === FREE_TEAM);
+  return {
+    season,
+    reserve,
+    available: availableBudget(game),
+    squadSize: active.length,
+    problems: squadProblems(active),
+    tabs: {
+      renew: mine.filter((r) => isExpired(r, season)).map((r) => ({ ...row(r), salary: salaryOf(r) })).sort(byOvr),
+      free: free.map((r) => ({ ...row(r), price: freePrice(r, season), reason: buyReason(r.id, freePrice(r, season)) })).sort(byOvr),
+      others: rival.map((r) => ({ ...row(r), price: marketPrice(r, season), teamName: names[r.teamId], reason: buyReason(r.id, marketPrice(r, season)) })).sort(byOvr),
+      sell: active.map((r) => ({ ...row(r), saleValue: saleValue(r, season), reason: sellRider(game, r.id) === game ? 'Plantel no mínimo' : null })).sort(byOvr),
+    },
+    canBuy: (id) => buyRider(game, id) !== game,
   };
 }
 

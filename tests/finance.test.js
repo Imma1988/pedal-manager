@@ -34,8 +34,8 @@ test('força e ranking das equipas', () => {
 test('orçamento e prémios', () => {
   expect(budgetForRank(1)).toBe(24);
   expect(budgetForRank(10)).toBeCloseTo(9.6, 5);
-  expect(prizeFor(1)).toBe(2);
-  expect(prizeFor(10)).toBe(0.1);
+  expect(prizeFor(1)).toBe(1);
+  expect(prizeFor(10)).toBe(0.05);
   expect(prizeFor(11)).toBe(0);
 });
 test('objetivos por força da equipa', () => {
@@ -97,4 +97,11 @@ describe('coachOffers', () => {
     const o = coachOffers(TEAMS2026, riders, meio, 90);
     expect(o.some((x) => x.rank > 5)).toBe(true);
   });
+});
+
+test('orçamento seguinte tem teto 30 e piso 5,76', () => {
+  expect(nextBudget(28, 2)).toBe(30);
+  expect(nextBudget(30, 2)).toBe(30);
+  expect(nextBudget(6, 0)).toBe(5.76);
+  expect(nextBudget(24, 1)).toBe(24);
 });

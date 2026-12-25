@@ -27,6 +27,17 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
           {model.report.othersRetired > 0 ? `${model.report.othersRetired} reformas noutras equipas.` : ''}
         </Notice>
       ) : null}
+      {model.marketReport && (model.marketReport.mine.length || model.marketReport.rivals.length) ? (
+        <Section title="Mercado">
+          {model.marketReport.mine.filter((m) => m.kind !== 'renew').map((m, i) => (
+            <Text key={`m${i}`} style={styles.obj}>• {{ in: 'Contrataste', out: 'Vendeste', free: 'Saiu (contrato acabou)' }[m.kind]} {m.name}{m.price ? ` (${m.price.toFixed(1).replace('.', ',')} M€)` : ''}</Text>
+          ))}
+          {model.marketReport.mine.filter((m) => m.kind === 'renew').length ? <Text style={styles.obj}>• Renovaste {model.marketReport.mine.filter((m) => m.kind === 'renew').length} contratos</Text> : null}
+          {model.marketReport.rivals.map((m, i) => (
+            <Text key={`r${i}`} style={styles.obj}>• {m.name}: {m.from} → {m.to} ({m.price.toFixed(1).replace('.', ',')} M€)</Text>
+          ))}
+        </Section>
+      ) : null}
       <Section title="Patrocinador">
         <Text style={[styles.meta, NUM]}>Orçamento {model.finance.budget.toFixed(1).replace('.', ',')} M€ · Reserva {model.finance.reserve.toFixed(1).replace('.', ',')} M€ · Reputação {model.finance.reputation}</Text>
         {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>• {o.text} ({o.progress})</Text>)}

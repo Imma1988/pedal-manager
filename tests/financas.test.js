@@ -1,14 +1,16 @@
 import { startGame, startSeason, finishRace, newSeason, acceptOffer, previewSeasonEnd, availableBudget } from '../src/game';
 import { coachOffers, TRAINING_LEVELS, affordableLevels } from '../src/finance';
+import { renewAll } from '../src/market';
 import { playRace } from './helpers/playRace';
 
 // Joga `n` épocas em automático. `inicial` pode trocar a equipa do jogador (equipa fraca).
 function simFinancas(g, n) {
   const out = [];
   for (let e = 0; e < n; e++) {
+    g = renewAll(g);
     const afford = affordableLevels(availableBudget(g));
     const level = afford.includes('normal') ? 'normal' : 'basico';
-    g = startSeason(g, level);
+    g = startSeason(renewAll(g), level);
     for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
     const prev = previewSeasonEnd(g);
     out.push({ normalPossivel: afford.includes('normal'), basicoPossivel: afford.includes('basico'), reserve: g.finance.reserve, reputation: g.finance.reputation, count: prev.count, repDepois: prev.reputationAfter });

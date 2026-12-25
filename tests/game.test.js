@@ -1,3 +1,4 @@
+import { renewAll } from '../src/market';
 import { startGame, startSeason, availableBudget, acceptOffer, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, playerSuggestion, POINTS, FATIGUE } from '../src/game';
 import { playRace } from './helpers/playRace';
 
@@ -10,7 +11,7 @@ test('startGame é determinista e serializável', () => {
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
   expect(a.calendar).toHaveLength(8);
   expect(a.calendar[0].courseId).toBe('strade-bianche');
-  expect(a.version).toBe(4);
+  expect(a.version).toBe(5);
   expect(a.riders).toHaveLength(200);
   expect(a.teams[0].name).toBe('UAE Team Emirates');
   for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
@@ -151,9 +152,9 @@ test('a fadiga acompanha o desgaste de cada ciclista', () => {
 
 describe('treino, lesões e reforma no jogo', () => {
   const { allRiders } = require('../src/game');
-  test('startGame v4 traz os campos de progressão', () => {
+  test('startGame v5 traz os campos de progressão', () => {
     const g = startGame(1);
-    expect(g.version).toBe(4);
+    expect(g.version).toBe(5);
     expect(g.retired).toEqual([]);
     for (const r of g.riders) {
       expect(r).toMatchObject({ foco: 'auto', lesao: 0 });
@@ -314,7 +315,7 @@ describe('finanças no jogo', () => {
     expect(novo.finance.budget).toBeCloseTo(alvo.budget, 2);
     expect(acceptOffer(novo, d.finance.offers[1].teamId)).toBe(novo);
     expect(playerSuggestion(novo, 0).riderIds.every((id) => novo.riders.find((r) => r.id === id).teamId === alvo.teamId)).toBe(true);
-    const ok = startSeason(novo, 'basico');
+    const ok = startSeason(renewAll(novo), 'basico');
     expect(ok.finance.preseason).toBe(false);
     expect(raceField(ok, 0).riders.filter((r) => r.teamId === alvo.teamId)).toHaveLength(7);
   });

@@ -128,6 +128,7 @@ export function makeRookie(team, type, season, k, seed, takenNames = new Set()) 
     lesao: 0,
     potencial: Object.fromEntries(ATTRS.map((a) => [a, Math.min(99, attrs[a] + room)])),
     reforma: 35 + Math.floor(nextFloat(rng) * 6),
+    contractEnd: season + 2,
   };
 }
 
@@ -140,6 +141,12 @@ export function retireAndReplace(game) {
   const counters = {};
   for (const r of leaving) {
     const team = g.teams.find((t) => t.id === r.teamId);
+    if (!team) {
+      // Ciclista livre: reforma-se sem reposição.
+      g.retired.push({ id: r.id, name: r.name, teamId: r.teamId, born: r.born, type: r.type });
+      g.riders = g.riders.filter((x) => x.id !== r.id);
+      continue;
+    }
     const k = (counters[team.id] = (counters[team.id] ?? -1) + 1);
     const rookie = makeRookie(team, r.type, g.season, k, g.seed, taken);
     taken.add(rookie.name);

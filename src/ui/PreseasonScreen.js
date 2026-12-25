@@ -7,20 +7,26 @@ const fmt = (v) => `${v.toFixed(1).replace('.', ',')} M€`;
 const EFFECT = { basico: 'Treina a 70 % e recupera mais devagar', normal: 'Treino e recuperação normais', intensivo: 'Treina a 140 % e recupera mais depressa' };
 
 // Pré-época: escolhe o nível de treino. O que sobra do orçamento é a reserva para o mercado. Valores de jogo (estimativas).
-export default function PreseasonScreen({ model, onStart }) {
+export default function PreseasonScreen({ model, onStart, onMarket }) {
   const [level, setLevel] = useState(model.levels.find((l) => l.id === model.selected && l.affordable)?.id ?? 'basico');
   const chosen = model.levels.find((l) => l.id === level);
   return (
     <Screen
       title={`Época ${model.season}`}
       subtitle={`Pré-época · ${model.teamName}`}
-      footer={<Button label="Começar época" onPress={() => onStart(level)} />}
+      footer={
+        <>
+          <Button label="Começar época" onPress={() => onStart(level)} disabled={!model.canStart} />
+          <Button label={model.pendingCount ? `Mercado (${model.pendingCount} ${model.pendingCount === 1 ? 'movimento' : 'movimentos'})` : 'Mercado'} onPress={onMarket} secondary />
+        </>
+      }
     >
       {model.lastSeason ? (
         <Notice>
           Época anterior: {model.lastSeason.count} de 2 objetivos cumpridos. Reputação {model.lastSeason.reputationBefore} → {model.lastSeason.reputationAfter}; orçamento {fmt(model.lastSeason.budgetBefore)} → {fmt(model.lastSeason.budgetAfter)}.
         </Notice>
       ) : null}
+      {model.problems.length ? <Notice>{model.problems.join(' ')} Usa o mercado para corrigir.</Notice> : null}
       <Section title="Orçamento (valores de jogo)">
         <Line label="Orçamento do patrocinador" value={fmt(model.budget)} />
         <Line label="Reserva transitada" value={fmt(model.reserve)} />

@@ -9,11 +9,13 @@ import LineupScreen from './src/ui/LineupScreen';
 import PlantelScreen from './src/ui/PlantelScreen';
 import PreseasonScreen from './src/ui/PreseasonScreen';
 import OffersScreen from './src/ui/OffersScreen';
+import MarketScreen from './src/ui/MarketScreen';
+import { buyRider, sellRider, renewRider } from './src/market';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
 import { startGame, startSeason, acceptOffer, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
-import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, offersModel } from './src/ui/viewmodel';
+import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, offersModel, marketModel } from './src/ui/viewmodel';
 import { saveGame, loadStatus } from './src/ui/storage';
 
 // Pergunta sim/não (no navegador, onde Alert não existe, usa confirm).
@@ -60,6 +62,7 @@ export default function App() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen.name === 'race') confirmar('Abandonar a corrida?', 'Perdes esta corrida; o resto do jogo fica como estava.', () => setScreen({ name: 'dashboard' }));
+      else if (screen.name === 'market') setScreen({ name: 'preseason' });
       else if (screen.name === 'preseason' || screen.name === 'offers') toMenu();
       else if (screen.name === 'plantel') setScreen({ name: 'dashboard' });
       else if (screen.name === 'lineup') setScreen({ name: 'briefing', index: screen.index });
@@ -92,7 +95,9 @@ export default function App() {
   if (screen.name === 'home' || !game) {
     body = <HomeScreen summary={saved ? resumo(saved) : null} outdated={outdated && !saved} onContinue={continuar} onNew={novoJogo} />;
   } else if (screen.name === 'preseason') {
-    body = <PreseasonScreen model={preseasonModel(game)} onStart={async (level) => { await persist(startSeason(game, level)); setScreen({ name: 'dashboard' }); }} />;
+    body = <PreseasonScreen model={preseasonModel(game)} onMarket={() => setScreen({ name: 'market' })} onStart={async (level) => { await persist(startSeason(game, level)); setScreen({ name: 'dashboard' }); }} />;
+  } else if (screen.name === 'market') {
+    body = <MarketScreen model={marketModel(game)} onBuy={(id) => persist(buyRider(game, id))} onSell={(id) => persist(sellRider(game, id))} onRenew={(id, y) => persist(renewRider(game, id, y))} onBack={() => setScreen({ name: 'preseason' })} />;
   } else if (screen.name === 'offers') {
     body = <OffersScreen model={offersModel(game)} onAccept={async (id) => { await persist(acceptOffer(game, id)); setScreen({ name: 'preseason' }); }} />;
   } else if (screen.name === 'dashboard') {

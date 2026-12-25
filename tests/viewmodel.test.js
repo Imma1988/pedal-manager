@@ -234,3 +234,66 @@ describe('finanças nos ecrãs', () => {
     expect(m.finance.dismissed).toBe(n.finance.dismissed);
   });
 });
+
+describe('mercado nos ecrãs', () => {
+  const { marketModel } = require('../src/ui/viewmodel');
+  const { marketPrice, freePrice, saleValue, teamLeaderId, activeSquad, squadProblems } = require('../src/market');
+  const { preseasonModel, dashboardModel: dash } = require('../src/ui/viewmodel');
+  const base = () => ({ ...JSON.parse(JSON.stringify(startGame(1))), finance: { ...startGame(1).finance, reserve: 50 } });
+
+  test('marketModel tem as quatro listas coerentes com os preços', () => {
+    const g = base();
+    const m = marketModel(g);
+    expect(m.reserve).toBe(50);
+    expect(m.squadSize).toBe(20);
+    expect(m.problems).toEqual([]);
+    expect(m.tabs.sell).toHaveLength(20);
+    const first = m.tabs.sell[0];
+    const r = g.riders.find((x) => x.id === first.id);
+    expect(first.saleValue).toBe(saleValue(r, g.season));
+    const o = m.tabs.others[0];
+    expect(o.price).toBe(marketPrice(g.riders.find((x) => x.id === o.id), g.season));
+    const ovr = m.tabs.others.map((x) => x.ovr);
+    expect([...ovr].sort((a, b) => b - a)).toEqual(ovr);
+  });
+  test('"outras equipas" não inclui líderes nem ciclistas do jogador', () => {
+    const g = base();
+    const leaders = new Set(g.teams.filter((t) => t.id !== g.playerTeamId).map((t) => teamLeaderId(g.riders.filter((r) => r.teamId === t.id))));
+    const m = marketModel(g);
+    expect(m.tabs.others.some((x) => leaders.has(x.id))).toBe(false);
+    expect(m.tabs.others.some((x) => g.riders.find((r) => r.id === x.id).teamId === g.playerTeamId)).toBe(false);
+    expect(m.tabs.others).toHaveLength(180 - 9);
+  });
+  test('renovações e livres vêm dos expirados e de FREE; canBuy reflete a reserva', () => {
+    const g = base();
+    g.season = 2;
+    g.riders = g.riders.map((r, i) => (r.teamId === 'T0' && i < 4 ? { ...r, contractEnd: 1 } : r.teamId === 'T0' ? { ...r, contractEnd: 3 } : r));
+    const free = g.riders.find((r) => r.teamId === 'T4');
+    g.riders = g.riders.map((r) => (r.id === free.id ? { ...r, teamId: 'FREE' } : r));
+    g.teams = g.teams.map((t) => ({ ...t, riderIds: t.riderIds.filter((id) => id !== free.id) }));
+    const m = marketModel(g);
+    expect(m.tabs.renew).toHaveLength(4);
+    expect(m.tabs.free.map((x) => x.id)).toEqual([free.id]);
+    expect(m.tabs.free[0].price).toBe(freePrice(free, 2));
+    expect(m.canBuy(free.id)).toBe(true);
+    expect(marketModel({ ...g, finance: { ...g.finance, reserve: 0 } }).canBuy(free.id)).toBe(false);
+  });
+  test('preseasonModel: canStart falso com plantel inválido e problems com texto', () => {
+    const g = base();
+    expect(preseasonModel(g).canStart).toBe(true);
+    g.riders = g.riders.map((r) => (r.teamId === 'T0' ? { ...r, contractEnd: 0 } : r));
+    g.season = 2;
+    const p = preseasonModel(g);
+    expect(p.canStart).toBe(false);
+    expect(p.problems.length).toBeGreaterThan(0);
+    expect(activeSquad(g).length).toBe(0);
+    expect(squadProblems(activeSquad(g)).length).toBeGreaterThan(0);
+  });
+  test('dashboardModel.marketReport espelha game.marketReport', () => {
+    const g = JSON.parse(JSON.stringify(g2));
+    g.marketReport = null;
+    expect(dash(g).marketReport).toBeNull();
+    g.marketReport = { mine: [{ kind: 'in', name: 'A', price: 1 }], rivals: [{ name: 'B', from: 'X', to: 'Y', price: 2 }] };
+    expect(dash(g).marketReport).toEqual(g.marketReport);
+  });
+});

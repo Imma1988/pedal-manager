@@ -3,11 +3,13 @@ import { suggestLineup, validLineup, assignRoles } from './lineup';
 import { initProgress, trainRider, ageRider, injuriesFromLog, retireAndReplace } from './progression';
 import { ATTRS } from './data/attributes';
 import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, nextBudget, nextReputation, isDismissed, affordableLevels, coachOffers } from './finance';
+import { activeSquad, contractYears, squadProblems } from './market';
+import { rivalRound, releaseExpired } from './marketAI';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
-export const GAME_VERSION = 4;
+export const GAME_VERSION = 5;
 export const PLAYER_TEAM_ID = 'T0';
 export const POINTS = [25, 20, 16, 13, 11, 9, 7, 5, 3, 1];
 // Fadiga nova = fadiga antiga × carry + perSpent × desgaste da corrida (`spent` do motor, ~60–150 por prova); nunca passa de max.
@@ -18,15 +20,17 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export function startGame(seed) {
-  const riders = buildRiders().map((r) => initProgress({ ...r, forma: 70, fadiga: 0, moral: 50 }, seed));
+  const riders = buildRiders().map((r) => ({ ...initProgress({ ...r, forma: 70, fadiga: 0, moral: 50 }, seed), contractEnd: contractYears(seed, r.id) }));
   const rank = strengthRanks(TEAMS2026, riders)[PLAYER_TEAM_ID];
   return {
     version: GAME_VERSION,
     seed,
     season: 1,
     playerTeamId: PLAYER_TEAM_ID,
-    teams: TEAMS2026.map((t) => ({ id: t.id, name: t.name, riderIds: riders.filter((r) => r.teamId === t.id).map((r) => r.id) })),
+    teams: TEAMS2026.map((t) => ({ id: t.id, name: t.name, riderIds: riders.filter((r) => r.teamId === t.id).map((r) => r.id), reserve: 0 })),
     riders,
+    pendingMoves: [],
+    marketReport: null,
     retired: [],
     finance: {
       budget: budgetForRank(rank),
@@ -47,10 +51,9 @@ export function startGame(seed) {
   };
 }
 
-const squadOf = (game, teamId = game.playerTeamId) => game.riders.filter((r) => r.teamId === teamId);
 
 // Orçamento disponível para a época: reserva + orçamento − salários do plantel do jogador.
-export const availableBudget = (game) => Math.round((game.finance.reserve + game.finance.budget - payroll(squadOf(game))) * 100) / 100;
+export const availableBudget = (game) => Math.round((game.finance.reserve + game.finance.budget - payroll(activeSquad(game))) * 100) / 100;
 
 // Pré-época: escolhe o nível de treino e paga salários e treino. Só uma vez por época e só níveis acessíveis.
 export function startSeason(game, level) {
@@ -58,8 +61,16 @@ export function startSeason(game, level) {
   if (!f.preseason || !TRAINING_LEVELS[level]) return game;
   const available = availableBudget(game);
   if (!affordableLevels(available).includes(level)) return game;
+  if (squadProblems(activeSquad(game)).length) return game;
   const left = Math.round((available - TRAINING_LEVELS[level].cost) * 100) / 100;
-  const g = clone(game);
+  const released = game.riders.filter((r) => r.teamId === game.playerTeamId && !activeSquad(game).includes(r));
+  let g = releaseExpired(game, game.playerTeamId);
+  // O mercado das rivais só começa na época 2: na época 1 valem os plantéis reais.
+  const out = g.season > 1 ? rivalRound(g) : { game: g, report: { rivals: [] } };
+  g = out.game;
+  const mine = [...(game.pendingMoves ?? []), ...released.map((r) => ({ kind: 'free', name: r.name, price: 0 }))];
+  g.marketReport = { mine, rivals: out.report.rivals.slice(0, 5) };
+  g.pendingMoves = [];
   g.finance = { ...g.finance, level, preseason: false, reserve: Math.max(0, left), deficitCovered: left < 0, wins: 0, podiums: 0, seasonPrize: 0 };
   return g;
 }
@@ -215,5 +226,6 @@ export function acceptOffer(game, teamId) {
   g.playerTeamId = teamId;
   const rank = strengthRanks(g.teams, g.riders)[teamId];
   g.finance = { ...g.finance, budget: offer.budget, reserve: 0, reputation: 50, dismissed: false, offers: [], preseason: true, objectives: makeObjectives(rank), deficitCovered: false };
+  g.pendingMoves = [];
   return g;
 }

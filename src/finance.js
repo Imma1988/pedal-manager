@@ -30,7 +30,8 @@ export function strengthRanks(teams, riders) {
 
 export const budgetForRank = (r) => r2(24 - 1.6 * (r - 1));
 
-const PRIZES = [2.0, 1.2, 0.8, 0.5, 0.4, 0.3, 0.25, 0.2, 0.15, 0.1];
+// Metade dos valores do passo 3: medido no passo 4, os prémios de uma UAE dominante enchiam a reserva sem limite.
+const PRIZES = [1.0, 0.6, 0.4, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.05];
 export const prizeFor = (position) => PRIZES[position - 1] ?? 0;
 
 // Dois objetivos por época, conforme a posição `k` da equipa na força (1–10).
@@ -48,7 +49,10 @@ export function evaluateObjectives(objectives, { teamRank, wins, podiums }) {
 }
 
 const BUDGET_FACTOR = [0.85, 1, 1.15];
-export const nextBudget = (budget, count) => r2(budget * BUDGET_FACTOR[count]);
+// O patrocinador não cresce sem limite: teto de 1,25× o orçamento da equipa mais forte e piso de 0,6× o da mais fraca (medido no passo 4).
+const BUDGET_MAX = 30;
+const BUDGET_MIN = 5.76;
+export const nextBudget = (budget, count) => r2(clamp(budget * BUDGET_FACTOR[count], BUDGET_MIN, BUDGET_MAX));
 export const nextReputation = (rep, count) => clamp(rep + [-20, -5, 10][count], 0, 100);
 export const isDismissed = (rep) => rep <= 30;
 
