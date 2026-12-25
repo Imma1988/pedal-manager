@@ -1,13 +1,116 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, BackHandler, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import RaceScreen from './src/ui/RaceScreen';
+import HomeScreen from './src/ui/HomeScreen';
+import DashboardScreen from './src/ui/DashboardScreen';
+import ResultScreen from './src/ui/ResultScreen';
+import SeasonEndScreen from './src/ui/SeasonEndScreen';
+import { startGame, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
+import { dashboardModel, resultModel, seasonEndModel } from './src/ui/viewmodel';
+import { saveGame, loadGame } from './src/ui/storage';
+
+// Pergunta sim/não (no navegador, onde Alert não existe, usa confirm).
+function confirmar(titulo, texto, onSim) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined' && window.confirm(`${titulo}\n${texto}`)) onSim();
+    return;
+  }
+  Alert.alert(titulo, texto, [{ text: 'Cancelar', style: 'cancel' }, { text: 'Sim', style: 'destructive', onPress: onSim }]);
+}
+
+const resumo = (g) => {
+  const r = currentRace(g);
+  return r ? `Época ${g.season}, prova ${r.index + 1} de ${g.calendar.length}: ${r.course.name}` : `Época ${g.season} terminada`;
+};
 
 export default function App() {
   const [loaded] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
-  if (!loaded) return null;
+  const [boot, setBoot] = useState(false);
+  const [saved, setSaved] = useState(null); // jogo gravado (ou null)
+  const [game, setGame] = useState(null);
+  const [screen, setScreen] = useState({ name: 'home' });
+  const [saveFailed, setSaveFailed] = useState(false);
+
+  useEffect(() => {
+    loadGame().then((g) => {
+      setSaved(g);
+      setBoot(true);
+    });
+  }, []);
+
+  const persist = useCallback(async (g) => {
+    setGame(g);
+    setSaved(g);
+    setSaveFailed(!(await saveGame(g)));
+  }, []);
+
+  const toMenu = () => setScreen({ name: 'home' });
+  const toDashboard = (g) => setScreen({ name: isSeasonOver(g) ? 'seasonEnd' : 'dashboard' });
+
+  // Botão "voltar" do Android: sai da corrida (com confirmação) ou volta ao menu; no resultado não faz nada.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (screen.name === 'race') confirmar('Abandonar a corrida?', 'Perdes esta corrida; o resto do jogo fica como estava.', () => setScreen({ name: 'dashboard' }));
+      else if (screen.name === 'dashboard' || screen.name === 'seasonEnd') toMenu();
+      else if (screen.name === 'home') return false;
+      return true;
+    });
+    return () => sub.remove();
+  }, [screen.name]);
+
+  if (!loaded || !boot) return null;
+
+  const novoJogo = () => {
+    const iniciar = () => {
+      const g = startGame(Math.floor(Math.random() * 1e6) + 1);
+      persist(g);
+      setScreen({ name: 'dashboard' });
+    };
+    if (saved) confirmar('Começar um novo jogo?', 'O jogo gravado é apagado.', iniciar);
+    else iniciar();
+  };
+  const continuar = () => {
+    setGame(saved);
+    toDashboard(saved);
+  };
+
+  let body;
+  if (screen.name === 'home' || !game) {
+    body = <HomeScreen summary={saved ? resumo(saved) : null} onContinue={continuar} onNew={novoJogo} />;
+  } else if (screen.name === 'dashboard') {
+    body = <DashboardScreen model={dashboardModel(game)} onPlay={() => setScreen({ name: 'race', index: currentRace(game).index })} onSeasonEnd={() => setScreen({ name: 'seasonEnd' })} onMenu={toMenu} />;
+  } else if (screen.name === 'race') {
+    body = (
+      <RaceScreen
+        key={`${game.season}-${screen.index}`}
+        game={game}
+        raceIndex={screen.index}
+        onFinish={async (raceState) => {
+          const g = finishRace(game, screen.index, raceState);
+          await persist(g);
+          setScreen({ name: 'result', index: screen.index });
+        }}
+      />
+    );
+  } else if (screen.name === 'result') {
+    body = <ResultScreen model={resultModel(game, screen.index)} saveFailed={saveFailed} last={isSeasonOver(game)} onContinue={() => toDashboard(game)} />;
+  } else {
+    body = (
+      <SeasonEndScreen
+        model={seasonEndModel(game)}
+        onNewSeason={async () => {
+          await persist(newSeason(game));
+          setScreen({ name: 'dashboard' });
+        }}
+        onMenu={toMenu}
+      />
+    );
+  }
   return (
     <>
-      <RaceScreen />
+      {body}
       <StatusBar style="light" />
     </>
   );

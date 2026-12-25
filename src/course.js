@@ -1,7 +1,8 @@
 // Percurso = sequência de troços. Troço: { type, km, gradient }.
-export function buildCourse(name, segments) {
+// `extra` junta campos opcionais (id, fonte, `moments`: [{ km, text }], ...). Tem de ser JSON puro.
+export function buildCourse(name, segments, extra = {}) {
   const totalKm = segments.reduce((sum, s) => sum + s.km, 0);
-  return { name, segments, totalKm };
+  return { name, segments, totalKm, ...extra };
 }
 
 export function segmentAt(course, km) {
@@ -24,8 +25,13 @@ export function segmentEnd(course, km) {
 }
 
 // Quilómetros em que a corrida pausa sozinha.
+// Se o percurso define `moments`, valem só esses (mais os "faltam 30 km"); senão, a regra automática das subidas duras.
 export function keyMoments(course) {
   const moments = new Set([course.totalKm - 30]);
+  if (course.moments) {
+    for (const m of course.moments) moments.add(m.km);
+    return [...moments].filter((km) => km > 0).sort((a, b) => a - b);
+  }
   let start = 0;
   for (const seg of course.segments) {
     if (seg.type === 'subida' && seg.gradient >= 6) moments.add(start - 2);
@@ -36,6 +42,8 @@ export function keyMoments(course) {
 
 // Porque é que a corrida pára neste km (texto para o relato).
 export function momentInfo(course, km) {
+  const custom = course.moments?.find((m) => Math.abs(m.km - km) < 1e-9);
+  if (custom) return custom.text;
   let start = 0;
   for (const seg of course.segments) {
     if (seg.type === 'subida' && seg.gradient >= 6 && Math.abs(start - 2 - km) < 1e-9) {

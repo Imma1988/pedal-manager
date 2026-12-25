@@ -100,3 +100,11 @@ Painel da equipa, plantel e ficha do ciclista, calendário, preparação da corr
 
 ## Deixado ao construtor
 Fórmulas exatas de energia e velocidade, equilíbrio dos números, estrutura de ficheiros, aparência visual, formato exato do ficheiro de gravação.
+
+## Estado atual (2026-12-25)
+- **Feito — motor e corrida:** motor determinístico por semente (grupos, energia, fadiga, ordens), relato com causas, ecrã de corrida com pausa nos momentos-chave.
+- **Feito — época e calendário (passo 1 da fase 2):** 8 clássicas com percursos replicados das rotas reais de 2026 (`src/courses2026.js`: Strade Bianche, Milano-Sanremo, Volta à Flandres, Paris-Roubaix, Amstel Gold Race, Flèche Wallonne, Liège-Bastogne-Liège, Il Lombardia), painel, resultado com pontos, classificação por equipas e ciclistas, fadiga mínima entre provas, gravação automática (Continuar / Novo jogo) e fim de época com "Nova época".
+- **Percursos:** são estimativas construídas a partir de fontes públicas (km, subidas, pavé, setores de terra). Cada percurso tem `pace`, calibrado para o tempo do vencedor ficar perto do real. Estimativas assumidas: posições dos setores de Strade Bianche e do Turchino/Capi de Sanremo.
+- **Equilíbrio:** `tests/balance2026.test.js` mede cada prova (líder forte contra líder fraco, tempo do vencedor, atrasos). No Lombardia e no Roubaix a força do líder pesa menos do que nas outras provas.
+- **Por fazer (ordem):** 2) plantel, treino e escolha de 7 entre ~20; 3) finanças, patrocinadores e despedimento; 4) mercado de transferências; 5) equipas e ciclistas reais; 6) APK com EAS.
+- **Adiado:** o perfil de altitude não desenha as ondulações das colinas; falta decidir se atacar a 30 km da meta é forte de mais.

@@ -76,6 +76,7 @@ export function createRace({ course, riders, playerTeamId, seed }) {
       role: r.role,
       timeSec: 0,
       energy: 100 - COND.fadigaEnergia * c.fadiga,
+      spent: 0, // desgaste acumulado da corrida (não satura a 0 como a energia); serve para a fadiga entre provas
       order: DEFAULT_ORDER[r.role],
       finished: false,
       };
@@ -157,7 +158,13 @@ export function stepKm(state, orders = {}) {
   const stepLen = Math.min(1, course.totalKm - state.km, segmentEnd(course, state.km) - state.km);
   const seg = segmentAt(course, state.km);
   const skillKey = SKILL_BY_SEGMENT[seg.type];
-  const base = BASE_SPEED[seg.type];
+  // Subidas: o ritmo e o desgaste dependem da inclinação (8 % é a referência dos valores base). Corridas longas
+  // pedalam-se mais poupadas por km (200 km é a referência).
+  const climb = seg.type === 'subida' ? clamp(10 / (seg.gradient + 2), 0.6, 2.2) : 1;
+  const climbCost = seg.type === 'subida' ? clamp(Math.sqrt(seg.gradient / 8), 0.5, 1.3) : 1;
+  const pacing = Math.min(1, 200 / course.totalKm) ** 0.75;
+  // `course.pace` calibra a velocidade média do percurso (as provas reais andam a 40–46 km/h; o valor base é mais lento).
+  const base = Math.min(BASE_SPEED[seg.type] * climb, 40) * (course.pace ?? 1);
 
   const clusters = cluster([...active].sort(byTime));
 
@@ -217,8 +224,9 @@ export function stepKm(state, orders = {}) {
     const speed = speeds.get(r.id);
     r.timeSec += (3600 / speed) * stepLen;
 
-    let cost = ENERGY_COST[seg.type] * (speed / i.vFresh) ** 4 * (1 - (0.4 * r.attrs.resistencia) / 100);
+    let cost = ENERGY_COST[seg.type] * climbCost * pacing * (speed / i.vFresh) ** 4 * (1 - (0.4 * r.attrs.resistencia) / 100);
     if (drafting.get(r.id)) cost *= 0.75;
+    r.spent += cost * stepLen;
     r.energy = clamp(r.energy - cost * stepLen + (seg.type === 'descida' ? 0.5 * stepLen : 0), 0, 100);
 
     const crashChance = 0.0004 * stepLen * (seg.type === 'pave' || seg.type === 'descida' ? 2 : 1);

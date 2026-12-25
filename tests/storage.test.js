@@ -1,0 +1,53 @@
+import { createStorage } from '../src/storage';
+import { startGame, GAME_VERSION } from '../src/game';
+
+function memoria() {
+  const m = new Map();
+  return {
+    data: m,
+    getItem: async (k) => (m.has(k) ? m.get(k) : null),
+    setItem: async (k, v) => void m.set(k, v),
+    removeItem: async (k) => void m.delete(k),
+  };
+}
+const KEY = 'pedal-manager:game';
+
+test('guarda e carrega o mesmo jogo', async () => {
+  const st = createStorage(memoria());
+  const g = startGame(1);
+  expect(await st.saveGame(g)).toBe(true);
+  expect(await st.loadGame()).toEqual(g);
+});
+
+test('sem gravação devolve null', async () => {
+  expect(await createStorage(memoria()).loadGame()).toBeNull();
+});
+
+test('JSON corrompido, versão desconhecida ou objeto incompleto devolvem null', async () => {
+  const b = memoria();
+  const st = createStorage(b);
+  b.data.set(KEY, '{não é json');
+  expect(await st.loadGame()).toBeNull();
+  b.data.set(KEY, JSON.stringify({ ...startGame(1), version: GAME_VERSION + 1 }));
+  expect(await st.loadGame()).toBeNull();
+  const { calendar, ...semCalendario } = startGame(1);
+  b.data.set(KEY, JSON.stringify(semCalendario));
+  expect(await st.loadGame()).toBeNull();
+  b.data.set(KEY, 'null');
+  expect(await st.loadGame()).toBeNull();
+});
+
+test('falha do backend em saveGame devolve false e não lança; em loadGame devolve null', async () => {
+  const mau = { getItem: async () => { throw new Error('x'); }, setItem: async () => { throw new Error('x'); }, removeItem: async () => { throw new Error('x'); } };
+  const st = createStorage(mau);
+  expect(await st.saveGame(startGame(1))).toBe(false);
+  expect(await st.loadGame()).toBeNull();
+  await expect(st.clearGame()).resolves.toBeUndefined();
+});
+
+test('clearGame apaga a gravação', async () => {
+  const st = createStorage(memoria());
+  await st.saveGame(startGame(1));
+  await st.clearGame();
+  expect(await st.loadGame()).toBeNull();
+});

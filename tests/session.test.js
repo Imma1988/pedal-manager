@@ -114,3 +114,16 @@ test('ordens inválidas para o papel são ignoradas pelo motor sem rebentar', ()
   setPlayer(s, { leader: 'fuga', gregarios: 'atacar' });
   expect(() => tick(s)).not.toThrow();
 });
+
+import { generateField } from '../src/field';
+
+test('createSession usa o plantel recebido e respeita a fadiga', () => {
+  const field = generateField(7, 'T0');
+  const lider = field.riders.find((r) => r.teamId === 'T0' && r.role === 'lider');
+  lider.fadiga = 50;
+  const s = createSession({ seed: 1, field });
+  expect(s.field).toBe(field);
+  const r = s.state.riders.find((x) => x.id === lider.id);
+  expect(r.fadiga).toBe(50);
+  expect(r.energy).toBeCloseTo(85);
+});

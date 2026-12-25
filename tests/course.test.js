@@ -1,4 +1,4 @@
-import { buildCourse, segmentAt, keyMoments, lastClimbStart, sampleClassic } from '../src/course';
+import { buildCourse, segmentAt, keyMoments, momentInfo, lastClimbStart, sampleClassic } from '../src/course';
 
 const mini = () =>
   buildCourse('mini', [
@@ -57,4 +57,40 @@ test('subida com gradient menor que 6 não é momento-chave', () => {
 test('lastClimbStart devolve o km do início da última subida', () => {
   expect(lastClimbStart(sampleClassic)).toBe(188);
   expect(lastClimbStart(mini())).toBe(10);
+});
+
+const comMomentos = () =>
+  buildCourse(
+    'com momentos',
+    [
+      { type: 'plano', km: 100, gradient: 0 },
+      { type: 'subida', km: 3, gradient: 8 },
+      { type: 'plano', km: 20, gradient: 0 },
+      { type: 'subida', km: 3, gradient: 8 },
+      { type: 'plano', km: 20, gradient: 0 },
+      { type: 'subida', km: 3, gradient: 8 },
+      { type: 'final', km: 20, gradient: 0 },
+    ],
+    { moments: [{ km: 20, text: 'A' }] },
+  );
+
+test('keyMoments usa course.moments e ignora a regra automática de subidas', () => {
+  const c = comMomentos();
+  expect(keyMoments(c)).toEqual([20, c.totalKm - 30]);
+});
+
+test('momentInfo devolve o texto definido no percurso', () => {
+  const c = comMomentos();
+  expect(momentInfo(c, 20)).toBe('A');
+  expect(momentInfo(c, c.totalKm - 30)).toBe('Faltam 30 km para a meta');
+});
+
+test('buildCourse guarda campos extra e continua serializável', () => {
+  const c = comMomentos();
+  expect(c.moments).toEqual([{ km: 20, text: 'A' }]);
+  expect(JSON.parse(JSON.stringify(c))).toEqual(c);
+});
+
+test('sem moments o comportamento antigo mantém-se', () => {
+  expect(keyMoments(sampleClassic)).toEqual([170, 186]);
 });

@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, ScrollView, StyleSheet, Platform, StatusBar } from 'react-native';
 import { groups as getGroups, results, isFinished } from '../engine';
 import { createSession, setPlayer, tick, resume, PLAYER_TEAM } from './session';
+import { raceField, raceSeed } from '../game';
+import { courseById } from '../courses2026';
 import Profile from './Profile';
 import OrderBar, { TimeControl } from './OrderBar';
 import { Meter, FadeIn, Pressy } from './kit';
@@ -16,10 +18,17 @@ const ORDER = { seguir: 'Segue', atacar: 'Ataca', esperar_sprint: 'Espera sprint
 const SMALL_GROUP = 8; // até este tamanho a lista mostra todos os nomes; acima resume os gregários rivais
 const TOP = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 8 : 52;
 
-export default function RaceScreen() {
+// A corrida da prova `raceIndex` do jogo. Ao terminar, "Ver resultado" entrega o estado final a `onFinish`
+// (o jogo só muda aí: sair a meio perde só esta corrida).
+export default function RaceScreen({ game, raceIndex, onFinish }) {
   const session = useRef(null);
-  const run = useRef(1);
-  if (!session.current) session.current = createSession({ seed: run.current });
+  if (!session.current) {
+    session.current = createSession({
+      seed: raceSeed(game, raceIndex),
+      course: courseById(game.calendar[raceIndex].courseId),
+      field: raceField(game),
+    });
+  }
   const s = session.current;
   const [, setVersion] = useState(0);
   const [speed, setSpeed] = useState(1);
@@ -54,14 +63,6 @@ export default function RaceScreen() {
     if (v > 0 && s.paused) resume(s);
     setSpeed(v);
   };
-  const novaCorrida = () => {
-    run.current += 1;
-    session.current = createSession({ seed: run.current });
-    hold.current = DELAY.minor;
-    setSpeed(1);
-    bump();
-  };
-
   const state = s.state;
   const paused = s.paused && !finished;
   const gs = getGroups(state);
@@ -156,7 +157,7 @@ export default function RaceScreen() {
           ListHeaderComponent={
             <View style={styles.result}>
               <Text style={styles.resultPos}>O teu líder terminou em <Text style={{ color: C.accent }}>{myPos}.º</Text></Text>
-              <Pressy onPress={novaCorrida} accessibilityLabel="Nova corrida" style={styles.again}><Text style={styles.againText}>Nova corrida</Text></Pressy>
+              <Pressy onPress={() => onFinish(s.state)} accessibilityLabel="Ver resultado" style={styles.again}><Text style={styles.againText}>Ver resultado</Text></Pressy>
             </View>
           }
           renderItem={({ item }) => {

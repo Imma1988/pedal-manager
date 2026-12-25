@@ -8,8 +8,10 @@ export const PLAYER_TEAM = 'T0';
 const ATTACK_PAUSE_GAP_KM = 3;
 const ATTACK_NEAR_SEC = 90; // só interessa parar por um ataque de quem está perto do meu líder
 
-export function createSession({ seed = 1, fieldSeed = 1, course = sampleClassic } = {}) {
-  const field = generateField(fieldSeed, PLAYER_TEAM);
+// `field` ({teams, riders}) permite jogar com o plantel de um jogo guardado (com forma/fadiga/moral);
+// sem ele, gera-se um novo a partir de `fieldSeed`.
+export function createSession({ seed = 1, fieldSeed = 1, course = sampleClassic, field: given } = {}) {
+  const field = given ?? generateField(fieldSeed, PLAYER_TEAM);
   return {
     field,
     state: createRace({ course, riders: field.riders, playerTeamId: PLAYER_TEAM, seed }),

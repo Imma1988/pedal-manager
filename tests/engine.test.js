@@ -95,3 +95,46 @@ test('o melhor trepador acaba em média melhor do que o pior, nas mesmas condiç
   }
   expect(somaA / N).toBeLessThan(somaB / N);
 });
+
+test('cada ciclista acumula o desgaste da corrida em `spent`, sem saturar como a energia', () => {
+  const s = runToEnd(newRace(1));
+  for (const r of s.riders) expect(r.spent).toBeGreaterThan(0);
+  // a energia acaba quase toda a 0, mas o desgaste varia entre ciclistas
+  const gastos = s.riders.map((r) => r.spent);
+  expect(Math.max(...gastos) - Math.min(...gastos)).toBeGreaterThan(10);
+  expect(JSON.parse(JSON.stringify(s)).riders[0].spent).toBe(s.riders[0].spent);
+});
+
+const comSubida = (gradient, extraKm = 0) =>
+  buildCourse('s', [
+    { type: 'plano', km: 20 + extraKm, gradient: 0 },
+    { type: 'subida', km: 8, gradient },
+    { type: 'final', km: 2, gradient: 0 },
+  ]);
+const tempoMedio = (course) => {
+  const s = runToEnd(newRace(3, { course }));
+  return s.riders.reduce((a, r) => a + r.timeSec, 0) / s.riders.length;
+};
+const gastoMedio = (course) => {
+  const s = runToEnd(newRace(3, { course }));
+  return s.riders.reduce((a, r) => a + r.spent, 0) / s.riders.length;
+};
+
+test('uma subida suave faz-se mais depressa e gasta menos do que uma dura', () => {
+  expect(tempoMedio(comSubida(4))).toBeLessThan(tempoMedio(comSubida(8)));
+  expect(tempoMedio(comSubida(8))).toBeLessThan(tempoMedio(comSubida(12)));
+  expect(gastoMedio(comSubida(4))).toBeLessThan(gastoMedio(comSubida(8)));
+});
+
+test('o ritmo de uma corrida longa é mais poupado: gasta menos por km do que uma curta', () => {
+  const plana = (km) => buildCourse('p', [{ type: 'plano', km: km - 2, gradient: 0 }, { type: 'final', km: 2, gradient: 0 }]);
+  expect(gastoMedio(plana(300)) / 300).toBeLessThan(gastoMedio(plana(100)) / 100);
+});
+
+test('course.pace escala as velocidades do percurso (1 = valores base)', () => {
+  const normal = comSubida(8);
+  const rapido = { ...normal, pace: 1.25 };
+  const razao = tempoMedio(normal) / tempoMedio(rapido);
+  expect(razao).toBeGreaterThan(1.15);
+  expect(razao).toBeLessThan(1.35);
+});
