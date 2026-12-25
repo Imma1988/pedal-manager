@@ -16,7 +16,7 @@ test('ao pausar, a sessão escreve a linha do momento-chave no relato', () => {
     tick(s);
     if (s.paused) {
       const e = s.state.log[s.state.log.length - 1];
-      if (e.kind === 'momento') linhas.push(e); // há também pausas por ataque de um líder rival
+      if (s.pauseRiderIds.length === 0) linhas.push(e); // as pausas por ataque de um líder rival têm quem vai atacar
       resume(s);
     }
     if (++guard > 1000) throw new Error('não termina');
