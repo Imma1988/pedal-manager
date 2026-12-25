@@ -128,3 +128,69 @@ describe('convocatória', () => {
     expect(com.leaderId).toBe(fora);
   });
 });
+
+describe('plantel, evolução e reformas', () => {
+  const { rosterModel, setFocus, allAuto, lineupModel, toggleSelection, initialSelection } = require('../src/ui/viewmodel');
+  const { newSeason } = require('../src/game');
+  test('rosterModel agrupa os 20 da UAE; potencial só abaixo dos 25 anos; tudo automático ao início', () => {
+    const m = rosterModel(g0);
+    const todos = m.groups.flatMap((x) => x.riders);
+    expect(todos).toHaveLength(20);
+    expect(m.groups).toHaveLength(5);
+    expect(todos.every((r) => r.auto)).toBe(true);
+    for (const r of todos) expect(r.potential === null).toBe(r.age >= 25);
+  });
+  test('setFocus muda o foco, ignora outra equipa e foco inválido, sem mutar', () => {
+    const mine = g0.riders.find((r) => r.teamId === 'T0');
+    const g = setFocus(g0, mine.id, 'descida');
+    expect(g.riders.find((r) => r.id === mine.id).foco).toBe('descida');
+    expect(g0.riders.find((r) => r.id === mine.id).foco).toBe('auto');
+    expect(setFocus(g0, g0.riders.find((r) => r.teamId === 'T1').id, 'descida')).toBe(g0);
+    expect(setFocus(g0, mine.id, 'voar')).toBe(g0);
+    const m = rosterModel(g).groups.flatMap((x) => x.riders).find((r) => r.id === mine.id);
+    expect(m).toMatchObject({ focus: 'descida', auto: false });
+    expect(rosterModel(allAuto(g)).groups.flatMap((x) => x.riders).every((r) => r.auto)).toBe(true);
+  });
+  test('lesionado não é selecionável e toggleSelection com blocked ignora-o', () => {
+    const g = JSON.parse(JSON.stringify(g0));
+    const sel = initialSelection(g, 0);
+    const fora = g.riders.find((r) => r.teamId === 'T0' && !sel.riderIds.includes(r.id));
+    fora.lesao = 2;
+    const fx = lineupModel(g, 0, sel).groups.flatMap((x) => x.riders).find((r) => r.id === fora.id);
+    expect(fx).toMatchObject({ injured: 2, selectable: false });
+    const menos = toggleSelection(toggleSelection(sel, sel.riderIds[1]), fora.id, new Set([fora.id]));
+    expect(menos.riderIds).not.toContain(fora.id);
+  });
+  test('resultModel traz a evolução e as lesões só da minha equipa', () => {
+    const g = JSON.parse(JSON.stringify(g0));
+    const state = playRace(g, 0);
+    state.log.push(...state.riders.map((r) => ({ km: 5, kind: 'queda', riderId: r.id })));
+    const j = g.riders.find((r) => r.teamId === 'T0' && 2026 - r.born <= 23);
+    j.foco = 'montanha';
+    j.potencial.montanha = j.attrs.montanha + 10;
+    let gg = finishRace(g, 0, state);
+    gg = finishRace(gg, 1, playRace(gg, 1));
+    const t0 = gg.riders.find((r) => r.teamId === 'T0').id;
+    const t1 = gg.riders.find((r) => r.teamId === 'T1').id;
+    gg.calendar[0].result.progress.injuries = [{ riderId: t0, races: 2 }, { riderId: t1, races: 1 }];
+    const m = resultModel(gg, 0);
+    expect(m.progress.injuries).toEqual([{ name: gg.riders.find((r) => r.id === t0).name, races: 2 }]);
+    expect(m.progress).toHaveProperty('gains');
+  });
+  test('seasonEndModel traz reformas e jovens, e o painel o número de lesionados', () => {
+    const g = newSeason({ ...JSON.parse(JSON.stringify(g8)), season: 12 });
+    const m = seasonEndModel({ ...g, calendar: g8.calendar });
+    expect(m.report.retired.length + m.report.othersRetired).toBeGreaterThan(0);
+    expect(typeof m.report.othersRetired).toBe('number');
+    const g2 = JSON.parse(JSON.stringify(g0));
+    g2.riders.find((r) => r.teamId === 'T0').lesao = 2;
+    expect(dashboardModel(g2).hasInjured).toBe(1);
+  });
+});
+
+test('o painel mostra o relatório de reformas só no início da época', () => {
+  const { newSeason } = require('../src/game');
+  const g = newSeason({ ...JSON.parse(JSON.stringify(g0)), season: 12 });
+  expect(dashboardModel(g).report).not.toBeNull();
+  expect(dashboardModel(g0).report).toBeNull();
+});

@@ -19,6 +19,16 @@ export default function ResultScreen({ model, saveFailed, last, onContinue }) {
           <Row key={r.position} rank={r.position} name={r.name} sub={`${r.teamName} · ${r.position === 1 ? fmtTime(r.timeSec) : `+${fmtTime(r.timeSec - model.winnerTimeSec)}`}`} value={r.points || ''} mine={r.mine} />
         ))}
       </Section>
+      {model.progress.injuries.length > 0 ? (
+        <Section title="Lesões">
+          {model.progress.injuries.map((x) => <Text key={x.name} style={styles.hurt}>{x.name}: {x.races} {x.races === 1 ? 'prova' : 'provas'} de paragem</Text>)}
+        </Section>
+      ) : null}
+      {model.progress.gains.length > 0 ? (
+        <Section title="Evolução">
+          {model.progress.gains.map((x) => <Text key={x.name + x.attrLabel + x.to} style={[styles.gain, NUM]}>{x.name}: {x.attrLabel} {x.from} → {x.to}</Text>)}
+        </Section>
+      ) : null}
       <Section title="A tua equipa">
         {model.mine.map((r) => (
           <Row key={r.position} rank={r.position} name={r.name} sub={r.position === 1 ? 'Vencedor' : `+${fmtTime(r.gapSec)}`} value={r.points || ''} mine />
@@ -31,4 +41,6 @@ export default function ResultScreen({ model, saveFailed, last, onContinue }) {
 
 const styles = StyleSheet.create({
   note: { fontSize: 13, color: C.muted, paddingTop: 8 },
+  hurt: { fontSize: 15, color: C.bad, paddingVertical: 2 },
+  gain: { fontSize: 15, color: C.good, paddingVertical: 2 },
 });

@@ -26,19 +26,19 @@ export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onS
       {model.groups.map((g) => (
         <Section key={g.type} title={g.label}>
           {g.riders.map((r) => (
-            <View key={r.id} style={[styles.row, r.selected && styles.rowOn]}>
+            <View key={r.id} style={[styles.row, r.selected && styles.rowOn, !r.selectable && { opacity: 0.5 }]}>
               <Pressable
                 style={styles.main}
-                onPress={() => onToggle(r.id)}
-                onLongPress={() => onLeader(r.id)}
+                onPress={() => r.selectable && onToggle(r.id)}
+                onLongPress={() => r.selectable && onLeader(r.id)}
                 accessibilityRole="checkbox"
-                accessibilityState={{ checked: r.selected }}
+                accessibilityState={{ checked: r.selected, disabled: !r.selectable }}
                 accessibilityLabel={`${r.name}, ${r.selected ? 'escolhido' : 'não escolhido'}`}
               >
                 <View style={[styles.box, r.selected && styles.boxOn]}>{r.selected ? <Text style={styles.tick}>✓</Text> : null}</View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.name, r.leader && styles.leader]} numberOfLines={1}>{r.name}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>{r.nat} · {r.born}</Text>
+                  <Text style={[styles.sub, !r.selectable && { color: C.bad }]} numberOfLines={1}>{r.nat} · {r.born}{!r.selectable ? ` · lesionado (${r.injured} ${r.injured === 1 ? 'prova' : 'provas'})` : ''}</Text>
                   <View style={styles.meters}>
                     <View style={{ flex: 1 }}><Meter value={r.forma / 100} color={C.info} /></View>
                     <View style={{ flex: 1 }}><Meter value={1 - r.fadiga / 100} color={energyColor(100 - r.fadiga)} /></View>
@@ -47,7 +47,8 @@ export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onS
               </Pressable>
               <Pressable
                 style={[styles.lead, r.leader && styles.leadOn]}
-                onPress={() => onLeader(r.id)}
+                onPress={() => r.selectable && onLeader(r.id)}
+                disabled={!r.selectable}
                 accessibilityRole="button"
                 accessibilityLabel={`Marcar ${r.name} como líder`}
               >

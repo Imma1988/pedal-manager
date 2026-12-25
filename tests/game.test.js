@@ -9,7 +9,7 @@ test('startGame é determinista e serializável', () => {
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
   expect(a.calendar).toHaveLength(8);
   expect(a.calendar[0].courseId).toBe('strade-bianche');
-  expect(a.version).toBe(2);
+  expect(a.version).toBe(3);
   expect(a.riders).toHaveLength(200);
   expect(a.teams[0].name).toBe('UAE Team Emirates');
   for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
@@ -124,7 +124,8 @@ test('depois de 8 corridas seguidas ninguém fica inutilizável e a época acaba
   expect(n.season).toBe(2);
   expect(n.calendar.every((c) => !c.done && c.result === null)).toBe(true);
   expect(n.riders.every((r) => r.fadiga === 0)).toBe(true);
-  expect(n.riders.map((r) => r.id)).toEqual(g.riders.map((r) => r.id));
+  expect(n.riders).toHaveLength(200);
+  expect(n.retired.length + n.riders.filter((r) => g.riders.some((x) => x.id === r.id)).length).toBe(200);
   expect(n.seed).toBe(g.seed);
   expect(standings(n).riders[0].points).toBe(0);
   expect(currentRace(n).index).toBe(0);
@@ -145,4 +146,67 @@ test('a fadiga acompanha o desgaste de cada ciclista', () => {
   const b = g2.riders.find((r) => r.id === g.riders[1].id);
   expect(a.fadiga).toBeGreaterThan(b.fadiga);
   expect(a.fadiga).toBe(Math.round(FATIGUE.perSpent * 150));
+});
+
+describe('treino, lesões e reforma no jogo', () => {
+  const { allRiders } = require('../src/game');
+  test('startGame v3 traz os campos de progressão', () => {
+    const g = startGame(1);
+    expect(g.version).toBe(3);
+    expect(g.retired).toEqual([]);
+    for (const r of g.riders) {
+      expect(r).toMatchObject({ foco: 'auto', lesao: 0 });
+      expect(r.potencial).toBeDefined();
+      expect(r.reforma).toBeGreaterThanOrEqual(35);
+    }
+  });
+  test('uma queda pode lesionar: o lesionado deixa de ser sugerido e a lesão desce com as provas', () => {
+    const g = startGame(2);
+    const state = playRace(g, 0);
+    state.log.push(...state.riders.map((r) => ({ km: 5, kind: 'queda', riderId: r.id })));
+    const g2 = finishRace(g, 0, state);
+    const lesionados = g2.riders.filter((r) => r.lesao > 0);
+    expect(lesionados.length).toBeGreaterThan(0);
+    expect(g2.calendar[0].result.progress.injuries.length).toBe(lesionados.length);
+    const mine = g2.riders.find((r) => r.id === playerSuggestion(g2, 1).leaderId);
+    mine.lesao = 2;
+    expect(playerSuggestion(g2, 1).riderIds).not.toContain(mine.id);
+    const g3 = finishRace(g2, 1, playRace(g2, 1));
+    expect(g3.riders.find((r) => r.id === mine.id).lesao).toBe(1);
+    expect(g3.calendar[1].result.positions.some((p) => p.riderId === mine.id)).toBe(false);
+  });
+  test('um jovem com foco evolui ao longo das provas e o ganho fica registado', () => {
+    let g = startGame(3);
+    const jovem = g.riders.find((r) => r.teamId === 'T0' && 2026 - r.born <= 23);
+    jovem.foco = 'montanha';
+    jovem.potencial.montanha = jovem.attrs.montanha + 10;
+    const antes = jovem.attrs.montanha;
+    const gains = [];
+    for (let i = 0; i < 4; i++) {
+      g = finishRace(g, i, playRace(g, i));
+      gains.push(...g.calendar[i].result.progress.gains.filter((x) => x.riderId === jovem.id));
+    }
+    expect(g.riders.find((r) => r.id === jovem.id).attrs.montanha).toBeGreaterThanOrEqual(antes);
+    for (const x of gains) expect(x.to).toBeGreaterThan(x.from);
+  });
+  test('newSeason envelhece, reforma, limpa lesões e mantém 20 por equipa', () => {
+    let g = startGame(4);
+    g.riders.find((r) => r.id === 'T1-R19').lesao = 3;
+    g = newSeason({ ...g, season: 12 });
+    expect(g.season).toBe(13);
+    expect(g.riders.every((r) => r.lesao === 0)).toBe(true);
+    for (const t of g.teams) {
+      expect(t.riderIds).toHaveLength(20);
+      expect(new Set(t.riderIds).size).toBe(20);
+    }
+    expect(g.report.retired.length).toBeGreaterThan(0);
+    expect(g.report.rookies).toHaveLength(g.report.retired.length);
+    expect(allRiders(g).length).toBe(200 + g.retired.length);
+  });
+  test('depois de reformas a classificação e os resultados antigos continuam a resolver nomes', () => {
+    let g = startGame(5);
+    g = finishRace(g, 0, playRace(g, 0));
+    g = newSeason({ ...g, season: 12, calendar: g.calendar });
+    expect(() => standings(g)).not.toThrow();
+  });
 });

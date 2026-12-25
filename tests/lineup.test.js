@@ -66,3 +66,24 @@ test('raceScore sobe com a forma e desce com a fadiga', () => {
   expect(raceScore({ ...base, forma: 90 }, liege)).toBeGreaterThan(raceScore(base, liege));
   expect(raceScore({ ...base, fadiga: 50 }, liege)).toBeLessThan(raceScore(base, liege));
 });
+
+describe('lesionados', () => {
+  const { isAvailable } = require('../src/lineup');
+  test('um lesionado fica fora da sugestão e a convocatória com ele é inválida', () => {
+    const t = team('T0').map((r) => ({ ...r }));
+    const star = suggestLineup(t, liege).leaderId;
+    t.find((r) => r.id === star).lesao = 2;
+    expect(isAvailable(t.find((r) => r.id === star))).toBe(false);
+    const s = suggestLineup(t, liege);
+    expect(s.riderIds).not.toContain(star);
+    expect(validLineup(t, { riderIds: [star, ...s.riderIds.slice(0, 6)], leaderId: star })).toBe(false);
+  });
+  test('com demasiados lesionados completa os 7 com os menos lesionados', () => {
+    const t = team('T0').map((r, i) => ({ ...r, lesao: i < 16 ? 1 + (i % 3) : 0 }));
+    const s = suggestLineup(t, liege);
+    expect(s.riderIds).toHaveLength(7);
+    expect(new Set(s.riderIds).size).toBe(7);
+    const livres = t.filter((r) => r.lesao === 0).map((r) => r.id);
+    for (const id of livres) expect(s.riderIds).toContain(id);
+  });
+});

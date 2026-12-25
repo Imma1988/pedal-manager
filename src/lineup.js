@@ -23,8 +23,15 @@ export function raceScore(rider, course) {
 
 const byScore = (course) => (a, b) => raceScore(b, course) - raceScore(a, course) || (a.id < b.id ? -1 : 1);
 
+export const isAvailable = (rider) => !(rider.lesao > 0);
+
 export function suggestLineup(riders, course) {
-  const ranked = [...riders].sort(byScore(course));
+  const ranked = [...riders.filter(isAvailable)].sort(byScore(course));
+  if (ranked.length < LINEUP_SIZE) {
+    // Poucos disponíveis: completa com os menos lesionados.
+    const hurt = riders.filter((r) => !isAvailable(r)).sort((a, b) => a.lesao - b.lesao || byScore(course)(a, b));
+    ranked.push(...hurt);
+  }
   const chosen = ranked.slice(0, LINEUP_SIZE);
   return { riderIds: chosen.map((r) => r.id), leaderId: chosen[0].id };
 }
@@ -36,7 +43,7 @@ export function validLineup(riders, lineup) {
   const teams = new Set();
   for (const id of lineup.riderIds) {
     const r = byId.get(id);
-    if (!r) return false;
+    if (!r || !isAvailable(r)) return false;
     teams.add(r.teamId);
   }
   return teams.size === 1 && lineup.riderIds.includes(lineup.leaderId);

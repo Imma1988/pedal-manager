@@ -1,6 +1,10 @@
-import { standings, currentRace, playerSuggestion, POINTS } from '../game';
+import { standings, currentRace, playerSuggestion, allRiders, POINTS } from '../game';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
-import { SPECIALTY, TYPES } from '../data/attributes';
+import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
+import { ageOf, focusAttr, potentialLabel } from '../progression';
+import { isAvailable } from '../lineup';
+
+const ATTR_LABEL = { montanha: 'montanha', contrarrelogio: 'contrarrelógio', sprint: 'sprint', classicas: 'clássicas', resistencia: 'resistência', descida: 'descida' };
 import { courseById } from '../courses2026';
 import { keyMoments, momentInfo } from '../course';
 
@@ -17,6 +21,8 @@ export function dashboardModel(game) {
   return {
     season: game.season,
     nextRace: race ? { id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length } : null,
+    report: game.report && game.calendar.every((c) => !c.done) ? seasonReport(game, names) : null,
+    hasInjured: game.riders.filter((r) => r.teamId === game.playerTeamId && !isAvailable(r)).length,
     myTeam: { rank: mineIdx + 1, points: st.teams[mineIdx].points, name: st.teams[mineIdx].name },
     teamTable: rows.filter((r, i) => i < 5 || r.mine),
     riderTable: st.riders.slice(0, 5).map((r, i) => ({ rank: i + 1, name: r.name, teamName: names[r.teamId], points: r.points, mine: r.teamId === game.playerTeamId })),
@@ -27,7 +33,7 @@ export function resultModel(game, index) {
   const entry = game.calendar[index];
   const course = courseById(entry.courseId);
   const names = teamName(game);
-  const riders = new Map(game.riders.map((r) => [r.id, r]));
+  const riders = new Map(allRiders(game).map((r) => [r.id, r]));
   const pointsOf = (pos) => POINTS[pos - 1] ?? 0;
   const rows = entry.result.positions.map((p) => ({
     position: p.position,
@@ -44,6 +50,20 @@ export function resultModel(game, index) {
     winnerTimeSec: winner,
     top10: rows.slice(0, 10),
     mine: rows.filter((r) => r.mine).map((r) => ({ position: r.position, name: r.name, points: r.points, gapSec: r.timeSec - winner })),
+    progress: {
+      gains: (entry.result.progress?.gains ?? []).filter((x) => riders.get(x.riderId)?.teamId === game.playerTeamId).map((x) => ({ name: riders.get(x.riderId).name, attrLabel: ATTR_LABEL[x.attr], from: x.from, to: x.to })),
+      injuries: (entry.result.progress?.injuries ?? []).filter((x) => riders.get(x.riderId)?.teamId === game.playerTeamId).map((x) => ({ name: riders.get(x.riderId).name, races: x.races })),
+    },
+  };
+}
+
+function seasonReport(game, names) {
+  const rep = game.report ?? { retired: [], rookies: [] };
+  const mine = (x) => x.teamId === game.playerTeamId;
+  return {
+    retired: rep.retired.filter(mine).map((x) => ({ name: x.name, teamName: names[x.teamId] })),
+    rookies: rep.rookies.filter(mine).map((x) => ({ name: x.name, teamName: names[x.teamId], typeLabel: SPECIALTY[x.type] })),
+    othersRetired: rep.retired.filter((x) => !mine(x)).length,
   };
 }
 
@@ -57,6 +77,7 @@ export function seasonEndModel(game) {
     myRank,
     myPoints: st.teams[myRank - 1].points,
     teamTable: st.teams.map((t, i) => ({ rank: i + 1, name: t.name, points: t.points, mine: t.teamId === game.playerTeamId })),
+    report: seasonReport(game, names),
     riderTop: st.riders.slice(0, 3).map((r, i) => ({ rank: i + 1, name: r.name, teamName: names[r.teamId], points: r.points, wins: r.wins })),
   };
 }
@@ -104,7 +125,7 @@ export function lineupModel(game, index, selection) {
     riders: pool
       .filter((r) => r.type === type)
       .sort((a, b) => raceScore(b, course) - raceScore(a, course) || (a.id < b.id ? -1 : 1))
-      .map((r) => ({ id: r.id, name: r.name, born: r.born, nat: r.nat, forma: r.forma, fadiga: r.fadiga, selected: chosen.has(r.id), leader: selection.leaderId === r.id })),
+      .map((r) => ({ id: r.id, name: r.name, born: r.born, nat: r.nat, forma: r.forma, fadiga: r.fadiga, selected: chosen.has(r.id), leader: selection.leaderId === r.id, injured: r.lesao ?? 0, selectable: isAvailable(r) })),
   })).filter((g) => g.riders.length > 0);
   return {
     raceName: course.name,
@@ -120,7 +141,8 @@ export function lineupModel(game, index, selection) {
 export const initialSelection = (game, index) => playerSuggestion(game, index);
 
 // Tocar num ciclista escolhe-o ou retira-o (o 8.º é ignorado; retirar o líder limpa o líder).
-export function toggleSelection(selection, riderId) {
+export function toggleSelection(selection, riderId, blocked = new Set()) {
+  if (blocked.has(riderId) && !selection.riderIds.includes(riderId)) return selection;
   if (selection.riderIds.includes(riderId)) {
     return { riderIds: selection.riderIds.filter((id) => id !== riderId), leaderId: selection.leaderId === riderId ? null : selection.leaderId };
   }
@@ -129,8 +151,40 @@ export function toggleSelection(selection, riderId) {
 }
 
 // Marca o líder (escolhe-o também, se houver espaço).
-export function setLeader(selection, riderId) {
+export function setLeader(selection, riderId, blocked = new Set()) {
+  if (blocked.has(riderId)) return selection;
   if (selection.riderIds.includes(riderId)) return { ...selection, leaderId: riderId };
   if (selection.riderIds.length >= LINEUP_SIZE) return selection;
   return { riderIds: [...selection.riderIds, riderId], leaderId: riderId };
+}
+
+// Plantel do jogador para o ecrã de treino.
+export function rosterModel(game) {
+  const season = game.season;
+  const pool = game.riders.filter((r) => r.teamId === game.playerTeamId);
+  const groups = TYPES.map((type) => ({
+    type,
+    label: SPECIALTY[type],
+    riders: pool
+      .filter((r) => r.type === type)
+      .sort((a, b) => ageOf(season, a.born) - ageOf(season, b.born) || (a.id < b.id ? -1 : 1))
+      .map((r) => {
+        const age = ageOf(season, r.born);
+        const focus = focusAttr(r);
+        return { id: r.id, name: r.name, age, type: r.type, attrs: r.attrs, focus, focusLabel: ATTR_LABEL[focus], auto: !r.foco || r.foco === 'auto', potential: age < 25 ? potentialLabel(r) : null, injured: r.lesao ?? 0 };
+      }),
+  })).filter((g) => g.riders.length > 0);
+  return { groups };
+}
+
+// Muda o foco de treino de um ciclista da equipa do jogador. Devolve o mesmo jogo se o pedido for inválido.
+export function setFocus(game, riderId, focus) {
+  if (focus !== 'auto' && !ATTRS.includes(focus)) return game;
+  const r = game.riders.find((x) => x.id === riderId);
+  if (!r || r.teamId !== game.playerTeamId) return game;
+  return { ...game, riders: game.riders.map((x) => (x.id === riderId ? { ...x, foco: focus } : x)) };
+}
+
+export function allAuto(game) {
+  return { ...game, riders: game.riders.map((x) => (x.teamId === game.playerTeamId ? { ...x, foco: 'auto' } : x)) };
 }

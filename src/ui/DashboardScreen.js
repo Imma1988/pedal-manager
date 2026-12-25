@@ -1,20 +1,32 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Profile from './Profile';
-import { Screen, Section, Row, Button, TextButton } from './layout';
+import { Screen, Section, Row, Button, TextButton, Notice } from './layout';
 import { C, SP, NUM, F } from './theme';
 
 // Decisões de design: o painel responde a "o que faço a seguir?" (prova + botão fixo em baixo) e "como estou?" (linha da equipa
 // e duas tabelas curtas). Tabelas em linhas com números tabulares, a minha equipa a amarelo; sem cartões repetidos.
-export default function DashboardScreen({ model, onPlay, onSeasonEnd, onMenu }) {
+export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel, onMenu }) {
   const { nextRace, myTeam } = model;
   return (
     <Screen
       title={myTeam.name}
       subtitle={myTeam.points > 0 ? `Época ${model.season} · ${myTeam.rank}.º lugar · ${myTeam.points} pts` : `Época ${model.season} · ainda sem pontos`}
       right={<TextButton label="Menu" onPress={onMenu} />}
-      footer={nextRace ? <Button label="Ver prova" onPress={onPlay} /> : <Button label="Ver balanço da época" onPress={onSeasonEnd} />}
+      footer={
+        <>
+          {nextRace ? <Button label="Ver prova" onPress={onPlay} /> : <Button label="Ver balanço da época" onPress={onSeasonEnd} />}
+          <Button label={model.hasInjured > 0 ? `Plantel (${model.hasInjured} ${model.hasInjured === 1 ? 'lesionado' : 'lesionados'})` : 'Plantel'} onPress={onPlantel} secondary />
+        </>
+      }
     >
+      {model.report && (model.report.retired.length > 0 || model.report.rookies.length > 0 || model.report.othersRetired > 0) ? (
+        <Notice>
+          {model.report.retired.length > 0 ? `Reformaram-se: ${model.report.retired.map((r) => r.name).join(', ')}. ` : ''}
+          {model.report.rookies.length > 0 ? `Entram: ${model.report.rookies.map((r) => `${r.name} (${r.typeLabel.toLowerCase()})`).join(', ')}. ` : ''}
+          {model.report.othersRetired > 0 ? `${model.report.othersRetired} reformas noutras equipas.` : ''}
+        </Notice>
+      ) : null}
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>
           <Text style={styles.race}>{nextRace.name}</Text>

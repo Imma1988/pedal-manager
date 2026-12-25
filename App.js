@@ -6,11 +6,12 @@ import RaceScreen from './src/ui/RaceScreen';
 import HomeScreen from './src/ui/HomeScreen';
 import BriefingScreen from './src/ui/BriefingScreen';
 import LineupScreen from './src/ui/LineupScreen';
+import PlantelScreen from './src/ui/PlantelScreen';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
 import { startGame, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
-import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader } from './src/ui/viewmodel';
+import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto } from './src/ui/viewmodel';
 import { saveGame, loadStatus } from './src/ui/storage';
 
 // Pergunta sim/não (no navegador, onde Alert não existe, usa confirm).
@@ -57,6 +58,7 @@ export default function App() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen.name === 'race') confirmar('Abandonar a corrida?', 'Perdes esta corrida; o resto do jogo fica como estava.', () => setScreen({ name: 'dashboard' }));
+      else if (screen.name === 'plantel') setScreen({ name: 'dashboard' });
       else if (screen.name === 'lineup') setScreen({ name: 'briefing', index: screen.index });
       else if (screen.name === 'briefing') setScreen({ name: 'dashboard' });
       else if (screen.name === 'dashboard' || screen.name === 'seasonEnd') toMenu();
@@ -87,16 +89,19 @@ export default function App() {
   if (screen.name === 'home' || !game) {
     body = <HomeScreen summary={saved ? resumo(saved) : null} outdated={outdated && !saved} onContinue={continuar} onNew={novoJogo} />;
   } else if (screen.name === 'dashboard') {
-    body = <DashboardScreen model={dashboardModel(game)} onPlay={() => setScreen({ name: 'briefing', index: currentRace(game).index })} onSeasonEnd={() => setScreen({ name: 'seasonEnd' })} onMenu={toMenu} />;
+    body = <DashboardScreen model={dashboardModel(game)} onPlay={() => setScreen({ name: 'briefing', index: currentRace(game).index })} onSeasonEnd={() => setScreen({ name: 'seasonEnd' })} onPlantel={() => setScreen({ name: 'plantel' })} onMenu={toMenu} />;
+  } else if (screen.name === 'plantel') {
+    body = <PlantelScreen model={rosterModel(game)} onFocus={(id, f) => persist(setFocus(game, id, f))} onAllAuto={() => persist(allAuto(game))} onBack={() => setScreen({ name: 'dashboard' })} />;
   } else if (screen.name === 'briefing') {
     body = <BriefingScreen model={briefingModel(game, screen.index)} onStart={() => setScreen({ name: 'lineup', index: screen.index, selection: initialSelection(game, screen.index) })} onBack={() => setScreen({ name: 'dashboard' })} />;
   } else if (screen.name === 'lineup') {
     const upd = (selection) => setScreen({ ...screen, selection });
+    const blocked = new Set(game.riders.filter((r) => r.teamId === game.playerTeamId && r.lesao > 0).map((r) => r.id));
     body = (
       <LineupScreen
         model={lineupModel(game, screen.index, screen.selection)}
-        onToggle={(id) => upd(toggleSelection(screen.selection, id))}
-        onLeader={(id) => upd(setLeader(screen.selection, id))}
+        onToggle={(id) => upd(toggleSelection(screen.selection, id, blocked))}
+        onLeader={(id) => upd(setLeader(screen.selection, id, blocked))}
         onSuggest={() => upd(initialSelection(game, screen.index))}
         onStart={() => setScreen({ name: 'race', index: screen.index, lineup: screen.selection })}
         onBack={() => setScreen({ name: 'briefing', index: screen.index })}
