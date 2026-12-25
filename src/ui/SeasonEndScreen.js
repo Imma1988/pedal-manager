@@ -18,6 +18,13 @@ export default function SeasonEndScreen({ model, onNewSeason, onMenu }) {
       }
     >
       <Text style={styles.mine}>A tua equipa terminou em {ordinal}, com {model.myPoints} pontos.</Text>
+      <Section title="Patrocinador">
+        {model.finance.objectives.map((o) => <Text key={o.text} style={o.met ? styles.ok : styles.fail}>{o.met ? '✓' : '✗'} {o.text}</Text>)}
+        <Text style={styles.note}>
+          Reputação {model.finance.reputationBefore} → {model.finance.reputationAfter}. Orçamento da próxima época: {model.finance.budgetNext.toFixed(1).replace('.', ',')} M€ (valores de jogo).
+        </Text>
+        {model.finance.dismissed ? <Text style={styles.fail}>Com esta reputação serás despedido.</Text> : null}
+      </Section>
       <Section title="Classificação de equipas">
         {model.teamTable.map((t) => <Row key={t.rank} rank={t.rank} name={t.name} value={t.points} mine={t.mine} />)}
       </Section>
@@ -29,5 +36,8 @@ export default function SeasonEndScreen({ model, onNewSeason, onMenu }) {
 }
 
 const styles = StyleSheet.create({
+  ok: { fontSize: 15, color: C.good, lineHeight: 22 },
+  fail: { fontSize: 15, color: C.bad, lineHeight: 22 },
+  note: { fontSize: 13, color: C.muted },
   mine: { fontFamily: F.semi, fontSize: 22, lineHeight: 26, color: C.accent },
 });

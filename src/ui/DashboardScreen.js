@@ -27,6 +27,10 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
           {model.report.othersRetired > 0 ? `${model.report.othersRetired} reformas noutras equipas.` : ''}
         </Notice>
       ) : null}
+      <Section title="Patrocinador">
+        <Text style={[styles.meta, NUM]}>Orçamento {model.finance.budget.toFixed(1).replace('.', ',')} M€ · Reserva {model.finance.reserve.toFixed(1).replace('.', ',')} M€ · Reputação {model.finance.reputation}</Text>
+        {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>• {o.text} ({o.progress})</Text>)}
+      </Section>
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>
           <Text style={styles.race}>{nextRace.name}</Text>
@@ -49,6 +53,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
 }
 
 const styles = StyleSheet.create({
+  obj: { fontSize: 14, color: C.text, lineHeight: 20 },
   race: { fontFamily: F.display, fontSize: 30, lineHeight: 32, color: C.text },
   meta: { fontSize: 15, color: C.muted, marginBottom: SP.sm },
 });

@@ -7,11 +7,13 @@ import HomeScreen from './src/ui/HomeScreen';
 import BriefingScreen from './src/ui/BriefingScreen';
 import LineupScreen from './src/ui/LineupScreen';
 import PlantelScreen from './src/ui/PlantelScreen';
+import PreseasonScreen from './src/ui/PreseasonScreen';
+import OffersScreen from './src/ui/OffersScreen';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
-import { startGame, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
-import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto } from './src/ui/viewmodel';
+import { startGame, startSeason, acceptOffer, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
+import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, offersModel } from './src/ui/viewmodel';
 import { saveGame, loadStatus } from './src/ui/storage';
 
 // Pergunta sim/não (no navegador, onde Alert não existe, usa confirm).
@@ -52,12 +54,13 @@ export default function App() {
   }, []);
 
   const toMenu = () => setScreen({ name: 'home' });
-  const toDashboard = (g) => setScreen({ name: isSeasonOver(g) ? 'seasonEnd' : 'dashboard' });
+  const toDashboard = (g) => setScreen({ name: g.finance.dismissed ? 'offers' : g.finance.preseason ? 'preseason' : isSeasonOver(g) ? 'seasonEnd' : 'dashboard' });
 
   // Botão "voltar" do Android: sai da corrida (com confirmação) ou volta ao menu; no resultado não faz nada.
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen.name === 'race') confirmar('Abandonar a corrida?', 'Perdes esta corrida; o resto do jogo fica como estava.', () => setScreen({ name: 'dashboard' }));
+      else if (screen.name === 'preseason' || screen.name === 'offers') toMenu();
       else if (screen.name === 'plantel') setScreen({ name: 'dashboard' });
       else if (screen.name === 'lineup') setScreen({ name: 'briefing', index: screen.index });
       else if (screen.name === 'briefing') setScreen({ name: 'dashboard' });
@@ -75,7 +78,7 @@ export default function App() {
       const g = startGame(Math.floor(Math.random() * 1e6) + 1);
       persist(g);
       setOutdated(false);
-      setScreen({ name: 'dashboard' });
+      setScreen({ name: 'preseason' });
     };
     if (saved) confirmar('Começar um novo jogo?', 'O jogo gravado é apagado.', iniciar);
     else iniciar();
@@ -88,6 +91,10 @@ export default function App() {
   let body;
   if (screen.name === 'home' || !game) {
     body = <HomeScreen summary={saved ? resumo(saved) : null} outdated={outdated && !saved} onContinue={continuar} onNew={novoJogo} />;
+  } else if (screen.name === 'preseason') {
+    body = <PreseasonScreen model={preseasonModel(game)} onStart={async (level) => { await persist(startSeason(game, level)); setScreen({ name: 'dashboard' }); }} />;
+  } else if (screen.name === 'offers') {
+    body = <OffersScreen model={offersModel(game)} onAccept={async (id) => { await persist(acceptOffer(game, id)); setScreen({ name: 'preseason' }); }} />;
   } else if (screen.name === 'dashboard') {
     body = <DashboardScreen model={dashboardModel(game)} onPlay={() => setScreen({ name: 'briefing', index: currentRace(game).index })} onSeasonEnd={() => setScreen({ name: 'seasonEnd' })} onPlantel={() => setScreen({ name: 'plantel' })} onMenu={toMenu} />;
   } else if (screen.name === 'plantel') {
@@ -128,8 +135,9 @@ export default function App() {
       <SeasonEndScreen
         model={seasonEndModel(game)}
         onNewSeason={async () => {
-          await persist(newSeason(game));
-          setScreen({ name: 'dashboard' });
+          const g = newSeason(game);
+          await persist(g);
+          toDashboard(g);
         }}
         onMenu={toMenu}
       />

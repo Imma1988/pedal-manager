@@ -1,12 +1,17 @@
-import { startGame, finishRace, newSeason } from '../../src/game';
+import { startGame, startSeason, finishRace, newSeason, acceptOffer } from '../../src/game';
 import { mainAttr } from '../../src/data/attributes';
 import { playRace } from './playRace';
+
+const abrir = (g) => {
+  const n = startSeason(g, 'normal');
+  return n.finance.preseason ? startSeason(g, 'basico') : n;
+};
 
 // Joga `n` épocas completas (corridas reais, tudo em automático) e devolve, por época:
 // media (média do atributo principal de todos), top7 (média do atributo principal dos 7 melhores da UAE),
 // reformas, lesoes (por prova, no pelotão todo), minEquipa (menor plantel).
 export function simEpocas(seed, n) {
-  let g = startGame(seed);
+  let g = abrir(startGame(seed));
   const out = { media: [], top7: [], reformas: [], lesoes: [], minEquipa: [] };
   const stats = (game) => {
     const main = (r) => r.attrs[mainAttr(r.type)];
@@ -24,6 +29,8 @@ export function simEpocas(seed, n) {
     }
     out.lesoes.push(hurt / g.calendar.length);
     g = newSeason(g);
+    if (g.finance.dismissed) g = acceptOffer(g, g.finance.offers[0].teamId);
+    g = abrir(g);
     out.reformas.push(g.report.retired.length);
     stats(g);
   }

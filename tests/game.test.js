@@ -1,6 +1,7 @@
-import { startGame, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, playerSuggestion, POINTS, FATIGUE } from '../src/game';
+import { startGame, startSeason, availableBudget, acceptOffer, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, playerSuggestion, POINTS, FATIGUE } from '../src/game';
 import { playRace } from './helpers/playRace';
 
+const begin = (seed) => startSeason(startGame(seed), 'normal');
 const media = (g) => g.riders.reduce((a, r) => a + r.fadiga, 0) / g.riders.length;
 
 test('startGame é determinista e serializável', () => {
@@ -9,7 +10,7 @@ test('startGame é determinista e serializável', () => {
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
   expect(a.calendar).toHaveLength(8);
   expect(a.calendar[0].courseId).toBe('strade-bianche');
-  expect(a.version).toBe(3);
+  expect(a.version).toBe(4);
   expect(a.riders).toHaveLength(200);
   expect(a.teams[0].name).toBe('UAE Team Emirates');
   for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
@@ -22,7 +23,7 @@ test('startGame é determinista e serializável', () => {
 });
 
 test('currentRace devolve a primeira prova por fazer e raceField o plantel do jogo', () => {
-  const g = startGame(1);
+  const g = begin(1);
   const r = currentRace(g);
   expect(r.index).toBe(0);
   expect(r.course.id).toBe('strade-bianche');
@@ -36,7 +37,7 @@ test('currentRace devolve a primeira prova por fazer e raceField o plantel do jo
 });
 
 test('raceField usa a convocatória válida do jogador e recorre à sugestão se for inválida', () => {
-  const g = startGame(1);
+  const g = begin(1);
   const sug = playerSuggestion(g, 0);
   const mine = g.riders.filter((r) => r.teamId === 'T0');
   const outro = mine.find((r) => !sug.riderIds.includes(r.id));
@@ -50,7 +51,7 @@ test('raceField usa a convocatória válida do jogador e recorre à sugestão se
 });
 
 test('quem não corre recupera: a fadiga baixa para metade', () => {
-  const g = startGame(1);
+  const g = begin(1);
   const fora = g.riders.find((r) => r.teamId === 'T0' && !playerSuggestion(g, 0).riderIds.includes(r.id));
   fora.fadiga = 40;
   const g2 = finishRace(g, 0, playRace(g, 0));
@@ -58,19 +59,19 @@ test('quem não corre recupera: a fadiga baixa para metade', () => {
 });
 
 test('a classificação tem 200 ciclistas com nome', () => {
-  const st = standings(startGame(1));
+  const st = standings(begin(1));
   expect(st.riders).toHaveLength(200);
   expect(st.riders.every((r) => r.name)).toBe(true);
 });
 
 test('raceSeed difere por prova e por época', () => {
-  const g = startGame(1);
+  const g = begin(1);
   expect(raceSeed(g, 0)).not.toBe(raceSeed(g, 1));
   expect(raceSeed(g, 0)).not.toBe(raceSeed({ ...g, season: 2 }, 0));
 });
 
 test('finishRace regista resultado e pontos, e não altera o jogo original', () => {
-  const g = startGame(1);
+  const g = begin(1);
   const state = playRace(g, 0);
   const g2 = finishRace(g, 0, state);
   expect(g2).not.toBe(g);
@@ -89,7 +90,7 @@ test('finishRace regista resultado e pontos, e não altera o jogo original', () 
 });
 
 test('finishRace repetido para a mesma prova é ignorado', () => {
-  const g = startGame(2);
+  const g = begin(2);
   const state = playRace(g, 0);
   const g2 = finishRace(g, 0, state);
   expect(finishRace(g2, 0, state)).toBe(g2);
@@ -97,7 +98,7 @@ test('finishRace repetido para a mesma prova é ignorado', () => {
 });
 
 test('a fadiga sobe para todos (rivais incluídos) e fica limitada', () => {
-  const g = startGame(3);
+  const g = begin(3);
   const g2 = finishRace(g, 0, playRace(g, 0));
   const rivais = g2.riders.filter((r) => r.teamId !== 'T0');
   expect(rivais.some((r) => r.fadiga > 0)).toBe(true);
@@ -109,7 +110,7 @@ test('a fadiga sobe para todos (rivais incluídos) e fica limitada', () => {
 });
 
 test('depois de 8 corridas seguidas ninguém fica inutilizável e a época acaba', () => {
-  let g = startGame(4);
+  let g = begin(4);
   let piorMedia = 0;
   for (let i = 0; i < 8; i++) {
     g = finishRace(g, i, playRace(g, i));
@@ -133,7 +134,7 @@ test('depois de 8 corridas seguidas ninguém fica inutilizável e a época acaba
 });
 
 test('a fadiga acompanha o desgaste de cada ciclista', () => {
-  const g = startGame(6);
+  const g = begin(6);
   const fake = { riders: g.riders.map((r, i) => ({ id: r.id, energy: 0, spent: i === 0 ? 150 : 50 })), ...{} };
   // resultados mínimos: o motor real não é preciso para este teste
   const state = playRace(g, 0);
@@ -150,9 +151,9 @@ test('a fadiga acompanha o desgaste de cada ciclista', () => {
 
 describe('treino, lesões e reforma no jogo', () => {
   const { allRiders } = require('../src/game');
-  test('startGame v3 traz os campos de progressão', () => {
+  test('startGame v4 traz os campos de progressão', () => {
     const g = startGame(1);
-    expect(g.version).toBe(3);
+    expect(g.version).toBe(4);
     expect(g.retired).toEqual([]);
     for (const r of g.riders) {
       expect(r).toMatchObject({ foco: 'auto', lesao: 0 });
@@ -161,7 +162,7 @@ describe('treino, lesões e reforma no jogo', () => {
     }
   });
   test('uma queda pode lesionar: o lesionado deixa de ser sugerido e a lesão desce com as provas', () => {
-    const g = startGame(2);
+    const g = begin(2);
     const state = playRace(g, 0);
     state.log.push(...state.riders.map((r) => ({ km: 5, kind: 'queda', riderId: r.id })));
     const g2 = finishRace(g, 0, state);
@@ -176,7 +177,7 @@ describe('treino, lesões e reforma no jogo', () => {
     expect(g3.calendar[1].result.positions.some((p) => p.riderId === mine.id)).toBe(false);
   });
   test('um jovem com foco evolui ao longo das provas e o ganho fica registado', () => {
-    let g = startGame(3);
+    let g = begin(3);
     const jovem = g.riders.find((r) => r.teamId === 'T0' && 2026 - r.born <= 23);
     jovem.foco = 'montanha';
     jovem.potencial.montanha = jovem.attrs.montanha + 10;
@@ -190,7 +191,7 @@ describe('treino, lesões e reforma no jogo', () => {
     for (const x of gains) expect(x.to).toBeGreaterThan(x.from);
   });
   test('newSeason envelhece, reforma, limpa lesões e mantém 20 por equipa', () => {
-    let g = startGame(4);
+    let g = begin(4);
     g.riders.find((r) => r.id === 'T1-R19').lesao = 3;
     g = newSeason({ ...g, season: 12 });
     expect(g.season).toBe(13);
@@ -204,9 +205,117 @@ describe('treino, lesões e reforma no jogo', () => {
     expect(allRiders(g).length).toBe(200 + g.retired.length);
   });
   test('depois de reformas a classificação e os resultados antigos continuam a resolver nomes', () => {
-    let g = startGame(5);
+    let g = begin(5);
     g = finishRace(g, 0, playRace(g, 0));
     g = newSeason({ ...g, season: 12, calendar: g.calendar });
     expect(() => standings(g)).not.toThrow();
+  });
+});
+
+describe('finanças no jogo', () => {
+  const { prizeFor, payroll, budgetForRank, TRAINING_LEVELS } = require('../src/finance');
+  const fakeResult = (g, index, t0Positions) => {
+    const g2 = JSON.parse(JSON.stringify(g));
+    g2.calendar[index].done = true;
+    g2.calendar[index].result = { positions: t0Positions.map((p, i) => ({ riderId: `T0-R${i}`, teamId: 'T0', position: p, timeSec: p })), progress: { gains: [], injuries: [] } };
+    return g2;
+  };
+  test('startGame traz as finanças iniciais da UAE', () => {
+    const f = startGame(1).finance;
+    expect(f).toMatchObject({ budget: 24, reserve: 0, level: 'normal', reputation: 70, preseason: true, dismissed: false, offers: [] });
+    expect(f.objectives.map((o) => [o.id, o.n])).toEqual([['top', 2], ['wins', 2]]);
+  });
+  test('finishRace antes da pré-época devolve o mesmo jogo', () => {
+    const g = startGame(1);
+    const g2 = startSeason(g, 'normal');
+    const state = playRace(g2, 0);
+    expect(finishRace(g, 0, state)).toBe(g);
+  });
+  test('startSeason desconta salários e treino e fecha a pré-época', () => {
+    const g = startGame(1);
+    const pay = payroll(g.riders.filter((r) => r.teamId === 'T0'));
+    expect(availableBudget(g)).toBeCloseTo(24 - pay, 2);
+    const g2 = startSeason(g, 'intensivo');
+    expect(g2.finance.preseason).toBe(false);
+    expect(g2.finance.level).toBe('intensivo');
+    expect(g2.finance.reserve).toBeCloseTo(24 - pay - TRAINING_LEVELS.intensivo.cost, 2);
+    expect(startSeason(g2, 'basico')).toBe(g2);
+  });
+  test('nível inexistente ou inacessível é rejeitado e a reserva nunca é negativa', () => {
+    const g = startGame(1);
+    expect(startSeason(g, 'turbo')).toBe(g);
+    const pobre = JSON.parse(JSON.stringify(g));
+    pobre.finance.budget = 1;
+    expect(startSeason(pobre, 'normal')).toBe(pobre);
+    const b = startSeason(pobre, 'basico');
+    expect(b.finance.reserve).toBe(0);
+    expect(b.finance.deficitCovered).toBe(true);
+  });
+  test('finishRace soma prémios, vitórias e pódios do jogador', () => {
+    const g = begin(2);
+    const state = playRace(g, 0);
+    const g2 = finishRace(g, 0, state);
+    const mine = g2.calendar[0].result.positions.filter((p) => p.teamId === 'T0');
+    const premio = mine.reduce((s, p) => s + prizeFor(p.position), 0);
+    expect(g2.calendar[0].result.prize).toBeCloseTo(premio, 2);
+    expect(g2.finance.reserve).toBeCloseTo(g.finance.reserve + premio, 2);
+    expect(g2.finance.seasonPrize).toBeCloseTo(premio, 2);
+    expect(g2.finance.wins).toBe(mine.some((p) => p.position === 1) ? 1 : 0);
+    expect(g2.finance.podiums).toBe(mine.filter((p) => p.position <= 3).length > 0 ? 1 : 0);
+  });
+  test('o treino intensivo recupera mais fadiga que o básico (só na equipa do jogador)', () => {
+    const f = (level) => {
+      const g = startSeason(startGame(3), level);
+      g.riders.forEach((r) => { r.fadiga = 40; });
+      const g2 = finishRace(g, 0, playRace(g, 0));
+      const m = (t) => g2.riders.filter((r) => t === (r.teamId === 'T0')).reduce((s, r) => s + r.fadiga, 0);
+      return { mine: m(true), others: m(false) };
+    };
+    const a = f('basico');
+    const b = f('intensivo');
+    expect(b.mine).toBeLessThan(a.mine);
+    expect(b.others).toBe(a.others);
+  });
+  test('newSeason: 2, 1 ou 0 objetivos cumpridos mexem no orçamento e na reputação', () => {
+    const base = fakeResult(begin(1), 0, [1, 2, 3]);
+    const cenario = (wins) => {
+      const g = JSON.parse(JSON.stringify(base));
+      g.finance.wins = wins;
+      return newSeason(g);
+    };
+    const dois = cenario(3);
+    expect(dois.finance.lastSeason.count).toBe(2);
+    expect(dois.finance.reputation).toBe(80);
+    expect(dois.finance.budget).toBeCloseTo(27.6, 2);
+    const um = cenario(0);
+    expect(um.finance.lastSeason.count).toBe(1);
+    expect(um.finance.reputation).toBe(65);
+    expect(um.finance.budget).toBe(24);
+    const g0 = JSON.parse(JSON.stringify(begin(1)));
+    const zero = newSeason(g0);
+    expect(zero.finance.lastSeason.count).toBe(0);
+    expect(zero.finance.reputation).toBe(50);
+    expect(zero.finance.budget).toBeCloseTo(20.4, 2);
+    expect(zero.finance.preseason).toBe(true);
+    expect(zero.finance.dismissed).toBe(false);
+  });
+  test('reputação 50 e nenhum objetivo: despedido com 3 propostas; aceitar muda de equipa', () => {
+    const g = JSON.parse(JSON.stringify(begin(1)));
+    g.finance.reputation = 50;
+    const d = newSeason(g);
+    expect(d.finance.reputation).toBe(30);
+    expect(d.finance.dismissed).toBe(true);
+    expect(d.finance.offers).toHaveLength(3);
+    const alvo = d.finance.offers[0];
+    expect(acceptOffer(d, 'T0')).toBe(d);
+    const novo = acceptOffer(d, alvo.teamId);
+    expect(novo.playerTeamId).toBe(alvo.teamId);
+    expect(novo.finance).toMatchObject({ reputation: 50, dismissed: false, offers: [], preseason: true, reserve: 0 });
+    expect(novo.finance.budget).toBeCloseTo(alvo.budget, 2);
+    expect(acceptOffer(novo, d.finance.offers[1].teamId)).toBe(novo);
+    expect(playerSuggestion(novo, 0).riderIds.every((id) => novo.riders.find((r) => r.id === id).teamId === alvo.teamId)).toBe(true);
+    const ok = startSeason(novo, 'basico');
+    expect(ok.finance.preseason).toBe(false);
+    expect(raceField(ok, 0).riders.filter((r) => r.teamId === alvo.teamId)).toHaveLength(7);
   });
 });

@@ -2,11 +2,12 @@ import { TEAMS2026, buildRiders } from './data/teams2026';
 import { suggestLineup, validLineup, assignRoles } from './lineup';
 import { initProgress, trainRider, ageRider, injuriesFromLog, retireAndReplace } from './progression';
 import { ATTRS } from './data/attributes';
+import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, nextBudget, nextReputation, isDismissed, affordableLevels, coachOffers } from './finance';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
-export const GAME_VERSION = 3;
+export const GAME_VERSION = 4;
 export const PLAYER_TEAM_ID = 'T0';
 export const POINTS = [25, 20, 16, 13, 11, 9, 7, 5, 3, 1];
 // Fadiga nova = fadiga antiga × carry + perSpent × desgaste da corrida (`spent` do motor, ~60–150 por prova); nunca passa de max.
@@ -18,6 +19,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export function startGame(seed) {
   const riders = buildRiders().map((r) => initProgress({ ...r, forma: 70, fadiga: 0, moral: 50 }, seed));
+  const rank = strengthRanks(TEAMS2026, riders)[PLAYER_TEAM_ID];
   return {
     version: GAME_VERSION,
     seed,
@@ -26,8 +28,40 @@ export function startGame(seed) {
     teams: TEAMS2026.map((t) => ({ id: t.id, name: t.name, riderIds: riders.filter((r) => r.teamId === t.id).map((r) => r.id) })),
     riders,
     retired: [],
+    finance: {
+      budget: budgetForRank(rank),
+      reserve: 0,
+      level: 'normal',
+      reputation: 70,
+      objectives: makeObjectives(rank),
+      preseason: true,
+      dismissed: false,
+      offers: [],
+      deficitCovered: false,
+      wins: 0,
+      podiums: 0,
+      seasonPrize: 0,
+      lastSeason: null,
+    },
     calendar: COURSES2026.map((c) => ({ courseId: c.id, done: false, result: null })),
   };
+}
+
+const squadOf = (game, teamId = game.playerTeamId) => game.riders.filter((r) => r.teamId === teamId);
+
+// Orçamento disponível para a época: reserva + orçamento − salários do plantel do jogador.
+export const availableBudget = (game) => Math.round((game.finance.reserve + game.finance.budget - payroll(squadOf(game))) * 100) / 100;
+
+// Pré-época: escolhe o nível de treino e paga salários e treino. Só uma vez por época e só níveis acessíveis.
+export function startSeason(game, level) {
+  const f = game.finance;
+  if (!f.preseason || !TRAINING_LEVELS[level]) return game;
+  const available = availableBudget(game);
+  if (!affordableLevels(available).includes(level)) return game;
+  const left = Math.round((available - TRAINING_LEVELS[level].cost) * 100) / 100;
+  const g = clone(game);
+  g.finance = { ...g.finance, level, preseason: false, reserve: Math.max(0, left), deficitCovered: left < 0, wins: 0, podiums: 0, seasonPrize: 0 };
+  return g;
 }
 
 export function raceSeed(game, index) {
@@ -70,11 +104,13 @@ export function isSeasonOver(game) {
 
 // Regista o resultado da prova `index` e passa o desgaste da corrida a fadiga (de todos os ciclistas).
 export function finishRace(game, index, raceState) {
-  if (!game.calendar[index] || game.calendar[index].done) return game;
+  if (!game.calendar[index] || game.calendar[index].done || game.finance.preseason) return game;
   const g = clone(game);
+  const lvl = TRAINING_LEVELS[g.finance.level];
   const spent = new Map(raceState.riders.map((r) => [r.id, r.spent ?? 0]));
   for (const r of g.riders) {
-    r.fadiga = clamp(Math.round(r.fadiga * FATIGUE.carry + FATIGUE.perSpent * (spent.get(r.id) ?? 0)), 0, FATIGUE.max);
+    const carry = r.teamId === g.playerTeamId ? lvl.carry : FATIGUE.carry;
+    r.fadiga = clamp(Math.round(r.fadiga * carry + FATIGUE.perSpent * (spent.get(r.id) ?? 0)), 0, FATIGUE.max);
   }
   // Lesões: as que já havia descem uma prova; depois as quedas desta prova; depois o treino (quem correu treina a metade).
   const raced = new Set(raceState.riders.map((r) => r.id));
@@ -83,15 +119,19 @@ export function finishRace(game, index, raceState) {
   for (const x of injuries) g.riders.find((r) => r.id === x.riderId).lesao = x.races;
   const gains = [];
   g.riders = g.riders.map((r) => {
-    const t = trainRider(r, g.season, raced.has(r.id));
+    const t = trainRider(r, g.season, raced.has(r.id), r.teamId === g.playerTeamId ? lvl.rate : 1);
     for (const a of ATTRS) if (t.attrs[a] > r.attrs[a]) gains.push({ riderId: r.id, attr: a, from: r.attrs[a], to: t.attrs[a] });
     return t;
   });
+  const positions = results(raceState).map((p) => ({ riderId: p.riderId, teamId: p.teamId, position: p.position, timeSec: p.timeSec }));
+  const mine = positions.filter((p) => p.teamId === g.playerTeamId);
+  const prize = Math.round(mine.reduce((sum, p) => sum + prizeFor(p.position), 0) * 100) / 100;
+  g.finance.reserve = Math.round((g.finance.reserve + prize) * 100) / 100;
+  g.finance.seasonPrize = Math.round((g.finance.seasonPrize + prize) * 100) / 100;
+  if (mine.some((p) => p.position === 1)) g.finance.wins += 1;
+  if (mine.some((p) => p.position <= 3)) g.finance.podiums += 1;
   g.calendar[index].done = true;
-  g.calendar[index].result = {
-    positions: results(raceState).map((p) => ({ riderId: p.riderId, teamId: p.teamId, position: p.position, timeSec: p.timeSec })),
-    progress: { gains, injuries },
-  };
+  g.calendar[index].result = { positions, progress: { gains, injuries }, prize };
   return g;
 }
 
@@ -121,7 +161,27 @@ export function standings(game) {
   return { teams: [...teams.values()].sort(byPoints), riders: [...riders.values()].sort(byPoints) };
 }
 
+// Balanço da época para o patrocinador (sem mudar o jogo): objetivos cumpridos, reputação e orçamento seguintes.
+export function previewSeasonEnd(game) {
+  const f = game.finance;
+  const teamRank = standings(game).teams.findIndex((t) => t.teamId === game.playerTeamId) + 1;
+  const { met, count } = evaluateObjectives(f.objectives, { teamRank, wins: f.wins, podiums: f.podiums });
+  const reputationAfter = nextReputation(f.reputation, count);
+  return {
+    objectives: f.objectives.map((o, i) => ({ text: o.text, met: met[i] })),
+    count,
+    teamRank,
+    reputationBefore: f.reputation,
+    reputationAfter,
+    budgetBefore: f.budget,
+    budgetAfter: nextBudget(f.budget, count),
+    prize: f.seasonPrize,
+    dismissed: isDismissed(reputationAfter),
+  };
+}
+
 export function newSeason(game) {
+  const prev = previewSeasonEnd(game);
   let g = clone(game);
   g.season += 1;
   g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, done: false, result: null }));
@@ -129,5 +189,31 @@ export function newSeason(game) {
   const out = retireAndReplace(g);
   g = out.game;
   g.report = out.report;
+  const rank = strengthRanks(g.teams, g.riders)[g.playerTeamId];
+  g.finance = {
+    ...g.finance,
+    budget: prev.budgetAfter,
+    reputation: prev.reputationAfter,
+    objectives: makeObjectives(rank),
+    preseason: true,
+    dismissed: prev.dismissed,
+    offers: prev.dismissed ? coachOffers(g.teams, g.riders, g.playerTeamId, prev.reputationAfter) : [],
+    deficitCovered: false,
+    wins: 0,
+    podiums: 0,
+    seasonPrize: 0,
+    lastSeason: { count: prev.count, objectives: prev.objectives, reputationBefore: prev.reputationBefore, reputationAfter: prev.reputationAfter, budgetBefore: prev.budgetBefore, budgetAfter: prev.budgetAfter, prize: prev.prize },
+  };
+  return g;
+}
+
+// Depois de despedido: aceita uma das propostas e passa a gerir essa equipa.
+export function acceptOffer(game, teamId) {
+  const offer = game.finance.dismissed ? game.finance.offers.find((o) => o.teamId === teamId) : null;
+  if (!offer) return game;
+  const g = clone(game);
+  g.playerTeamId = teamId;
+  const rank = strengthRanks(g.teams, g.riders)[teamId];
+  g.finance = { ...g.finance, budget: offer.budget, reserve: 0, reputation: 50, dismissed: false, offers: [], preseason: true, objectives: makeObjectives(rank), deficitCovered: false };
   return g;
 }

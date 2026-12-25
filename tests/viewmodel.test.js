@@ -1,4 +1,4 @@
-import { startGame, finishRace, standings } from '../src/game';
+import { startGame, startSeason, finishRace, standings } from '../src/game';
 import { dashboardModel, resultModel, seasonEndModel } from '../src/ui/viewmodel';
 import { playRace } from './helpers/playRace';
 
@@ -6,7 +6,7 @@ let g0;
 let g2;
 let g8;
 beforeAll(() => {
-  g0 = startGame(1);
+  g0 = startSeason(startGame(1), 'normal');
   g2 = [0, 1].reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
   g8 = Array.from({ length: 8 }, (_, i) => i).reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
 });
@@ -193,4 +193,44 @@ test('o painel mostra o relatório de reformas só no início da época', () => 
   const g = newSeason({ ...JSON.parse(JSON.stringify(g0)), season: 12 });
   expect(dashboardModel(g).report).not.toBeNull();
   expect(dashboardModel(g0).report).toBeNull();
+});
+
+describe('finanças nos ecrãs', () => {
+  const { preseasonModel, offersModel } = require('../src/ui/viewmodel');
+  const { previewSeasonEnd, newSeason, startSeason: iniciar } = require('../src/game');
+  test('preseasonModel: 3 níveis, normal selecionado e orçamento disponível', () => {
+    const g = startGame(1);
+    const m = preseasonModel(g);
+    expect(m.levels.map((l) => l.id)).toEqual(['basico', 'normal', 'intensivo']);
+    expect(m.selected).toBe('normal');
+    expect(m.levels.every((l) => l.affordable)).toBe(true);
+    expect(m.available).toBeCloseTo(m.budget - m.payroll, 2);
+    expect(m.objectives).toHaveLength(2);
+    expect(m.reputation).toBe(70);
+  });
+  test('com orçamento curto só o básico é acessível', () => {
+    const g = JSON.parse(JSON.stringify(startGame(1)));
+    g.finance.budget = 1;
+    expect(preseasonModel(g).levels.filter((l) => l.affordable).map((l) => l.id)).toEqual(['basico']);
+  });
+  test('offersModel de um jogo despedido tem 3 propostas', () => {
+    const g = JSON.parse(JSON.stringify(startGame(1)));
+    g.finance.reputation = 50;
+    const d = newSeason(g);
+    const m = offersModel(d);
+    expect(m.offers).toHaveLength(3);
+    expect(m.offers.every((o) => o.name && o.note)).toBe(true);
+    expect(m.reputation).toBe(30);
+  });
+  test('dashboard e fim de época mostram finanças coerentes com previewSeasonEnd e newSeason', () => {
+    expect(dashboardModel(g2).finance.objectives).toHaveLength(2);
+    expect(dashboardModel(g2).finance.reputation).toBe(70);
+    const m = seasonEndModel(g8);
+    const p = previewSeasonEnd(g8);
+    expect(m.finance.count).toBe(p.count);
+    const n = newSeason(g8);
+    expect(n.finance.reputation).toBe(m.finance.reputationAfter);
+    expect(n.finance.budget).toBe(m.finance.budgetNext);
+    expect(m.finance.dismissed).toBe(n.finance.dismissed);
+  });
 });

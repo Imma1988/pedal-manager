@@ -56,12 +56,12 @@ function ageFactor(age) {
 }
 
 // Treino de uma prova. `raced`: se correu (treina a metade). Lesionado não treina.
-export function trainRider(rider, season, raced) {
+export function trainRider(rider, season, raced, mult = 1) {
   if (rider.lesao > 0) return rider;
   const a = focusAttr(rider);
   const margem = rider.potencial[a] - rider.attrs[a];
   if (margem <= 0) return rider;
-  const rate = BASE_RATE * ageFactor(ageOf(season, rider.born)) * Math.min(1, margem / 10) * (raced ? RACED_FACTOR : 1);
+  const rate = BASE_RATE * ageFactor(ageOf(season, rider.born)) * Math.min(1, margem / 10) * (raced ? RACED_FACTOR : 1) * mult;
   const attrs = { ...rider.attrs };
   let frac = (rider.frac[a] ?? 0) + rate;
   while (frac >= 1 && attrs[a] < Math.min(99, rider.potencial[a])) {

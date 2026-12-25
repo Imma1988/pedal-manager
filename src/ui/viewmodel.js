@@ -1,4 +1,5 @@
-import { standings, currentRace, playerSuggestion, allRiders, POINTS } from '../game';
+import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, POINTS } from '../game';
+import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks } from '../finance';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
 import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
 import { ageOf, focusAttr, potentialLabel } from '../progression';
@@ -12,6 +13,12 @@ import { keyMoments, momentInfo } from '../course';
 
 const teamName = (game) => Object.fromEntries(game.teams.map((t) => [t.id, t.name]));
 
+function financeBrief(game, teamRank) {
+  const f = game.finance;
+  const progress = (o) => (o.id === 'top' ? `agora ${teamRank}.º` : o.id === 'wins' ? `${f.wins} ${f.wins === 1 ? 'vitória' : 'vitórias'}` : `${f.podiums} ${f.podiums === 1 ? 'pódio' : 'pódios'}`);
+  return { budget: f.budget, reserve: f.reserve, reputation: f.reputation, objectives: f.objectives.map((o) => ({ text: o.text, progress: progress(o) })) };
+}
+
 export function dashboardModel(game) {
   const st = standings(game);
   const race = currentRace(game);
@@ -22,6 +29,7 @@ export function dashboardModel(game) {
     season: game.season,
     nextRace: race ? { id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length } : null,
     report: game.report && game.calendar.every((c) => !c.done) ? seasonReport(game, names) : null,
+    finance: financeBrief(game, mineIdx + 1),
     hasInjured: game.riders.filter((r) => r.teamId === game.playerTeamId && !isAvailable(r)).length,
     myTeam: { rank: mineIdx + 1, points: st.teams[mineIdx].points, name: st.teams[mineIdx].name },
     teamTable: rows.filter((r, i) => i < 5 || r.mine),
@@ -67,6 +75,11 @@ function seasonReport(game, names) {
   };
 }
 
+function seasonFinance(game) {
+  const p = previewSeasonEnd(game);
+  return { objectives: p.objectives, count: p.count, reputationBefore: p.reputationBefore, reputationAfter: p.reputationAfter, budgetNext: p.budgetAfter, prize: p.prize, dismissed: p.dismissed };
+}
+
 export function seasonEndModel(game) {
   const st = standings(game);
   const names = teamName(game);
@@ -78,6 +91,7 @@ export function seasonEndModel(game) {
     myPoints: st.teams[myRank - 1].points,
     teamTable: st.teams.map((t, i) => ({ rank: i + 1, name: t.name, points: t.points, mine: t.teamId === game.playerTeamId })),
     report: seasonReport(game, names),
+    finance: seasonFinance(game),
     riderTop: st.riders.slice(0, 3).map((r, i) => ({ rank: i + 1, name: r.name, teamName: names[r.teamId], points: r.points, wins: r.wins })),
   };
 }
@@ -187,4 +201,35 @@ export function setFocus(game, riderId, focus) {
 
 export function allAuto(game) {
   return { ...game, riders: game.riders.map((x) => (x.teamId === game.playerTeamId ? { ...x, foco: 'auto' } : x)) };
+}
+
+// Pré-época: nível de treino, custos e objetivos.
+export function preseasonModel(game) {
+  const f = game.finance;
+  const pay = payroll(game.riders.filter((r) => r.teamId === game.playerTeamId));
+  const available = availableBudget(game);
+  const ok = new Set(affordableLevels(available));
+  return {
+    season: game.season,
+    teamName: game.teams.find((t) => t.id === game.playerTeamId).name,
+    budget: f.budget,
+    reserve: f.reserve,
+    payroll: pay,
+    available,
+    objectives: f.objectives.map((o) => ({ text: o.text })),
+    levels: Object.entries(TRAINING_LEVELS).map(([id, l]) => ({ id, label: l.label, cost: l.cost, rate: l.rate, carry: l.carry, affordable: ok.has(id), remaining: Math.round((available - l.cost) * 100) / 100 })),
+    selected: f.level,
+    reputation: f.reputation,
+    lastSeason: f.lastSeason,
+  };
+}
+
+// Propostas depois do despedimento.
+export function offersModel(game) {
+  const ranks = strengthRanks(game.teams, game.riders);
+  const cur = ranks[game.playerTeamId];
+  return {
+    reputation: game.finance.reputation,
+    offers: game.finance.offers.map((o) => ({ teamId: o.teamId, name: o.name, rank: o.rank, budget: o.budget, note: o.rank > cur ? 'Equipa mais fraca' : 'Equipa mais forte' })),
+  };
 }

@@ -82,6 +82,12 @@ describe('trainRider', () => {
     expect(r.attrs.montanha).toBeLessThanOrEqual(r.potencial.montanha);
     expect(r.attrs.montanha).toBeLessThanOrEqual(99);
   });
+  test('o multiplicador de taxa acelera ou trava o treino', () => {
+    const j = jovem();
+    let lento = j; let rapido = j;
+    for (let i = 0; i < 8; i++) { lento = trainRider(lento, 1, false, 0.7); rapido = trainRider(rapido, 1, false, 1.4); }
+    expect(total(rapido, 'montanha')).toBeGreaterThan(total(lento, 'montanha'));
+  });
   test('lesionado não treina', () => {
     const j = { ...jovem(), lesao: 2 };
     expect(treina(j, 8, false).attrs).toEqual(j.attrs);
