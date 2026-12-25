@@ -51,3 +51,17 @@ test('clearGame apaga a gravação', async () => {
   await st.clearGame();
   expect(await st.loadGame()).toBeNull();
 });
+
+test('loadStatus distingue gravação antiga, ausente e corrompida', async () => {
+  const b = memoria();
+  const st = createStorage(b);
+  expect(await st.loadStatus()).toEqual({ game: null, outdated: false });
+  b.data.set(KEY, JSON.stringify({ ...startGame(1), version: 1 }));
+  expect(await st.loadStatus()).toEqual({ game: null, outdated: true });
+  b.data.set(KEY, '{não é json');
+  expect(await st.loadStatus()).toEqual({ game: null, outdated: false });
+  await st.saveGame(startGame(1));
+  const r = await st.loadStatus();
+  expect(r.outdated).toBe(false);
+  expect(r.game.version).toBe(GAME_VERSION);
+});

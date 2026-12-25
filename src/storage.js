@@ -27,6 +27,18 @@ export function createStorage(backend) {
         return null;
       }
     },
+    // Como loadGame, mas diz se havia uma gravação de outra versão (que já não se pode continuar).
+    async loadStatus() {
+      try {
+        const raw = await backend.getItem(KEY);
+        if (raw == null) return { game: null, outdated: false };
+        const game = JSON.parse(raw);
+        if (valido(game)) return { game, outdated: false };
+        return { game: null, outdated: !!game && typeof game === 'object' && Array.isArray(game.calendar) && game.version !== GAME_VERSION };
+      } catch {
+        return { game: null, outdated: false };
+      }
+    },
     async clearGame() {
       try {
         await backend.removeItem(KEY);

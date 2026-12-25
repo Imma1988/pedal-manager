@@ -1,4 +1,4 @@
-import { startGame, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, POINTS, FATIGUE } from '../src/game';
+import { startGame, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, playerSuggestion, POINTS, FATIGUE } from '../src/game';
 import { playRace } from './helpers/playRace';
 
 const media = (g) => g.riders.reduce((a, r) => a + r.fadiga, 0) / g.riders.length;
@@ -9,8 +9,14 @@ test('startGame é determinista e serializável', () => {
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
   expect(a.calendar).toHaveLength(8);
   expect(a.calendar[0].courseId).toBe('strade-bianche');
-  expect(a.riders).toHaveLength(70);
-  for (const r of a.riders) expect(r).toMatchObject({ forma: 70, fadiga: 0, moral: 50 });
+  expect(a.version).toBe(2);
+  expect(a.riders).toHaveLength(200);
+  expect(a.teams[0].name).toBe('UAE Team Emirates');
+  for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
+  for (const r of a.riders) {
+    expect(r).toMatchObject({ forma: 70, fadiga: 0, moral: 50 });
+    expect(r.role).toBeUndefined();
+  }
   expect(a.season).toBe(1);
   expect(a.playerTeamId).toBe('T0');
 });
@@ -21,7 +27,40 @@ test('currentRace devolve a primeira prova por fazer e raceField o plantel do jo
   expect(r.index).toBe(0);
   expect(r.course.id).toBe('strade-bianche');
   expect(r.seed).toBe(raceSeed(g, 0));
-  expect(raceField(g).riders).toBe(g.riders);
+  const f = raceField(g, 0);
+  expect(f.riders).toHaveLength(70);
+  for (const t of f.teams) {
+    expect(t.riderIds).toHaveLength(7);
+    expect(f.riders.filter((r) => r.teamId === t.id && r.role === 'lider')).toHaveLength(1);
+  }
+});
+
+test('raceField usa a convocatória válida do jogador e recorre à sugestão se for inválida', () => {
+  const g = startGame(1);
+  const sug = playerSuggestion(g, 0);
+  const mine = g.riders.filter((r) => r.teamId === 'T0');
+  const outro = mine.find((r) => !sug.riderIds.includes(r.id));
+  const custom = { riderIds: [...sug.riderIds.slice(0, 6), outro.id], leaderId: outro.id };
+  const f = raceField(g, 0, custom);
+  const meus = f.riders.filter((r) => r.teamId === 'T0');
+  expect(meus.map((r) => r.id).sort()).toEqual([...custom.riderIds].sort());
+  expect(meus.find((r) => r.role === 'lider').id).toBe(outro.id);
+  const f2 = raceField(g, 0, { riderIds: ['x'], leaderId: 'x' });
+  expect(f2.riders.filter((r) => r.teamId === 'T0').map((r) => r.id).sort()).toEqual([...sug.riderIds].sort());
+});
+
+test('quem não corre recupera: a fadiga baixa para metade', () => {
+  const g = startGame(1);
+  const fora = g.riders.find((r) => r.teamId === 'T0' && !playerSuggestion(g, 0).riderIds.includes(r.id));
+  fora.fadiga = 40;
+  const g2 = finishRace(g, 0, playRace(g, 0));
+  expect(g2.riders.find((r) => r.id === fora.id).fadiga).toBe(20);
+});
+
+test('a classificação tem 200 ciclistas com nome', () => {
+  const st = standings(startGame(1));
+  expect(st.riders).toHaveLength(200);
+  expect(st.riders.every((r) => r.name)).toBe(true);
 });
 
 test('raceSeed difere por prova e por época', () => {

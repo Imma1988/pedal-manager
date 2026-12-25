@@ -1,9 +1,10 @@
-import { generateField } from './field';
+import { TEAMS2026, buildRiders } from './data/teams2026';
+import { suggestLineup, validLineup, assignRoles } from './lineup';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
-export const GAME_VERSION = 1;
+export const GAME_VERSION = 2;
 export const PLAYER_TEAM_ID = 'T0';
 export const POINTS = [25, 20, 16, 13, 11, 9, 7, 5, 3, 1];
 // Fadiga nova = fadiga antiga × carry + perSpent × desgaste da corrida (`spent` do motor, ~60–150 por prova); nunca passa de max.
@@ -14,14 +15,14 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export function startGame(seed) {
-  const field = generateField(seed, PLAYER_TEAM_ID);
+  const riders = buildRiders().map((r) => ({ ...r, forma: 70, fadiga: 0, moral: 50 }));
   return {
     version: GAME_VERSION,
     seed,
     season: 1,
     playerTeamId: PLAYER_TEAM_ID,
-    teams: field.teams,
-    riders: field.riders.map((r) => ({ ...r, forma: 70, fadiga: 0, moral: 50 })),
+    teams: TEAMS2026.map((t) => ({ id: t.id, name: t.name, riderIds: riders.filter((r) => r.teamId === t.id).map((r) => r.id) })),
+    riders,
     calendar: COURSES2026.map((c) => ({ courseId: c.id, done: false, result: null })),
   };
 }
@@ -36,8 +37,28 @@ export function currentRace(game) {
   return { index, course: courseById(game.calendar[index].courseId), seed: raceSeed(game, index) };
 }
 
-export function raceField(game) {
-  return { teams: game.teams, riders: game.riders };
+const squad = (game, teamId) => game.riders.filter((r) => r.teamId === teamId);
+const courseAt = (game, index) => courseById(game.calendar[index].courseId);
+
+// Convocatória sugerida para a equipa do jogador na prova `index`.
+export function playerSuggestion(game, index) {
+  return suggestLineup(squad(game, game.playerTeamId), courseAt(game, index));
+}
+
+// Campo da prova `index`: 7 ciclistas por equipa com papéis. O jogador usa `playerLineup` se for válida
+// (senão a sugestão); as outras equipas escolhem pela prova e pela condição.
+export function raceField(game, index, playerLineup) {
+  const course = courseAt(game, index);
+  const riders = [];
+  const teams = [];
+  for (const t of game.teams) {
+    const pool = squad(game, t.id);
+    const lineup = t.id === game.playerTeamId && validLineup(pool, playerLineup) ? playerLineup : suggestLineup(pool, course);
+    const chosen = assignRoles(pool, lineup);
+    riders.push(...chosen);
+    teams.push({ id: t.id, name: t.name, riderIds: chosen.map((r) => r.id) });
+  }
+  return { teams, riders };
 }
 
 export function isSeasonOver(game) {

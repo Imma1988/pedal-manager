@@ -1,4 +1,6 @@
-import { standings, currentRace, POINTS } from '../game';
+import { standings, currentRace, playerSuggestion, POINTS } from '../game';
+import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
+import { SPECIALTY, TYPES } from '../data/attributes';
 import { courseById } from '../courses2026';
 import { keyMoments, momentInfo } from '../course';
 
@@ -60,20 +62,23 @@ export function seasonEndModel(game) {
 }
 
 // Resumo antes da corrida: números do percurso, momentos-chave e favoritos rivais.
-// Favoritos: líderes das outras equipas por atributos (pavé: clássicas + resistência; resto: montanha + clássicas).
+// Favoritos: os líderes que cada equipa rival convocaria para esta prova (melhor pontuação para a prova).
 export function briefingModel(game, index) {
   const course = courseById(game.calendar[index].courseId);
   const climbs = course.segments.filter((s) => s.type === 'subida').length;
   const paves = course.segments.filter((s) => s.type === 'pave');
   const paveKm = paves.reduce((sum, s) => sum + s.km, 0);
-  const paveRace = paveKm >= 0.08 * course.totalKm;
   const names = teamName(game);
-  const score = (r) => (paveRace ? r.attrs.classicas + r.attrs.resistencia : r.attrs.montanha + r.attrs.classicas);
-  const favourites = game.riders
-    .filter((r) => r.role === 'lider' && r.teamId !== game.playerTeamId)
-    .sort((a, b) => score(b) - score(a))
+  const favourites = game.teams
+    .filter((t) => t.id !== game.playerTeamId)
+    .map((t) => {
+      const pool = game.riders.filter((r) => r.teamId === t.id);
+      const leader = pool.find((r) => r.id === suggestLineup(pool, course).leaderId);
+      return { name: leader.name, teamName: names[t.id], score: raceScore(leader, course) };
+    })
+    .sort((a, b) => b.score - a.score)
     .slice(0, 3)
-    .map((r) => ({ name: r.name, teamName: names[r.teamId] }));
+    .map(({ name, teamName: tn }) => ({ name, teamName: tn }));
   const moments = keyMoments(course).map((km) => ({ km, text: momentInfo(course, km) }));
   return {
     name: course.name,
@@ -85,4 +90,47 @@ export function briefingModel(game, index) {
     moments,
     favourites,
   };
+}
+
+// Convocatória: o plantel do jogador agrupado por especialidade, com a escolha atual.
+// `selection` = { riderIds: string[], leaderId: string | null }.
+export function lineupModel(game, index, selection) {
+  const course = courseById(game.calendar[index].courseId);
+  const chosen = new Set(selection.riderIds);
+  const pool = game.riders.filter((r) => r.teamId === game.playerTeamId);
+  const groups = TYPES.map((type) => ({
+    type,
+    label: SPECIALTY[type],
+    riders: pool
+      .filter((r) => r.type === type)
+      .sort((a, b) => raceScore(b, course) - raceScore(a, course) || (a.id < b.id ? -1 : 1))
+      .map((r) => ({ id: r.id, name: r.name, born: r.born, nat: r.nat, forma: r.forma, fadiga: r.fadiga, selected: chosen.has(r.id), leader: selection.leaderId === r.id })),
+  })).filter((g) => g.riders.length > 0);
+  return {
+    raceName: course.name,
+    index,
+    size: LINEUP_SIZE,
+    chosen: chosen.size,
+    leaderId: selection.leaderId,
+    canStart: chosen.size === LINEUP_SIZE && !!selection.leaderId && chosen.has(selection.leaderId),
+    groups,
+  };
+}
+
+export const initialSelection = (game, index) => playerSuggestion(game, index);
+
+// Tocar num ciclista escolhe-o ou retira-o (o 8.º é ignorado; retirar o líder limpa o líder).
+export function toggleSelection(selection, riderId) {
+  if (selection.riderIds.includes(riderId)) {
+    return { riderIds: selection.riderIds.filter((id) => id !== riderId), leaderId: selection.leaderId === riderId ? null : selection.leaderId };
+  }
+  if (selection.riderIds.length >= LINEUP_SIZE) return selection;
+  return { ...selection, riderIds: [...selection.riderIds, riderId] };
+}
+
+// Marca o líder (escolhe-o também, se houver espaço).
+export function setLeader(selection, riderId) {
+  if (selection.riderIds.includes(riderId)) return { ...selection, leaderId: riderId };
+  if (selection.riderIds.length >= LINEUP_SIZE) return selection;
+  return { riderIds: [...selection.riderIds, riderId], leaderId: riderId };
 }

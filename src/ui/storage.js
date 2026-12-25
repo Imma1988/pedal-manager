@@ -6,3 +6,4 @@ const storage = createStorage(AsyncStorage);
 export const saveGame = storage.saveGame;
 export const loadGame = storage.loadGame;
 export const clearGame = storage.clearGame;
+export const loadStatus = storage.loadStatus;

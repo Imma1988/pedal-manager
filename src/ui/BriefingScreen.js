@@ -17,7 +17,7 @@ export default function BriefingScreen({ model, onStart, onBack }) {
       title={model.name}
       subtitle={`Prova ${model.index + 1} de ${model.total}`}
       right={<TextButton label="Voltar" onPress={onBack} />}
-      footer={<Button label="Largar" onPress={onStart} />}
+      footer={<Button label="Escolher equipa" onPress={onStart} />}
     >
       <Section title="O percurso">
         <View style={styles.stats}>

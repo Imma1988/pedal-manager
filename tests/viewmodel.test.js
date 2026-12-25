@@ -78,7 +78,8 @@ describe('briefingModel', () => {
     const m = briefingModel(g0, 0);
     expect(m.favourites).toHaveLength(3);
     expect(m.favourites.every((f) => f.teamName && f.name)).toBe(true);
-    expect(m.favourites.some((f) => f.teamName === 'Aurora')).toBe(false);
+    expect(m.favourites.some((f) => f.teamName === 'UAE Team Emirates')).toBe(false);
+    expect(new Set(m.favourites.map((f) => f.teamName)).size).toBe(3);
   });
 
   test('o momento "faltam 30 km" aparece sempre', () => {
@@ -86,5 +87,44 @@ describe('briefingModel', () => {
       const m = briefingModel(g0, i);
       expect(m.moments.some((x) => /30 km/.test(x.text))).toBe(true);
     }
+  });
+});
+
+describe('convocatória', () => {
+  const { lineupModel, toggleSelection, setLeader, initialSelection } = require('../src/ui/viewmodel');
+  test('lineupModel com a sugestão pode largar: 20 ciclistas, 7 escolhidos, 1 líder', () => {
+    const sel = initialSelection(g0, 0);
+    const m = lineupModel(g0, 0, sel);
+    const todos = m.groups.flatMap((x) => x.riders);
+    expect(todos).toHaveLength(20);
+    expect(todos.filter((r) => r.selected)).toHaveLength(7);
+    expect(todos.filter((r) => r.leader)).toHaveLength(1);
+    expect(m.canStart).toBe(true);
+    expect(m.groups.map((x) => x.label)[0]).toBe('Trepador');
+  });
+  test('com 6 escolhidos ou sem líder não pode largar', () => {
+    const sel = initialSelection(g0, 0);
+    expect(lineupModel(g0, 0, toggleSelection(sel, sel.riderIds[3])).canStart).toBe(false);
+    expect(lineupModel(g0, 0, { ...sel, leaderId: null }).canStart).toBe(false);
+  });
+  test('toggleSelection ignora o 8.º, retira e limpa o líder', () => {
+    const sel = initialSelection(g0, 0);
+    const fora = g0.riders.find((r) => r.teamId === 'T0' && !sel.riderIds.includes(r.id)).id;
+    expect(toggleSelection(sel, fora)).toBe(sel);
+    const sem = toggleSelection(sel, sel.leaderId);
+    expect(sem.riderIds).toHaveLength(6);
+    expect(sem.leaderId).toBeNull();
+    expect(sel.riderIds).toHaveLength(7); // não muda o original
+  });
+  test('setLeader muda o líder, escolhe se houver espaço e ignora se estiver cheio', () => {
+    const sel = initialSelection(g0, 0);
+    const outro = sel.riderIds.find((id) => id !== sel.leaderId);
+    expect(setLeader(sel, outro).leaderId).toBe(outro);
+    const fora = g0.riders.find((r) => r.teamId === 'T0' && !sel.riderIds.includes(r.id)).id;
+    expect(setLeader(sel, fora)).toBe(sel);
+    const seis = toggleSelection(sel, outro);
+    const com = setLeader(seis, fora);
+    expect(com.riderIds).toContain(fora);
+    expect(com.leaderId).toBe(fora);
   });
 });

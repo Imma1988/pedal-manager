@@ -20,13 +20,13 @@ const TOP = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 8 : 52
 
 // A corrida da prova `raceIndex` do jogo. Ao terminar, "Ver resultado" entrega o estado final a `onFinish`
 // (o jogo só muda aí: sair a meio perde só esta corrida).
-export default function RaceScreen({ game, raceIndex, onFinish }) {
+export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
   const session = useRef(null);
   if (!session.current) {
     session.current = createSession({
       seed: raceSeed(game, raceIndex),
       course: courseById(game.calendar[raceIndex].courseId),
-      field: raceField(game),
+      field: raceField(game, raceIndex, lineup),
     });
   }
   const s = session.current;
