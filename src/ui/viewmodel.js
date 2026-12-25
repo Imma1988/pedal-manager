@@ -1,5 +1,5 @@
 import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, POINTS } from '../game';
-import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf } from '../finance';
+import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf, objectiveOptions } from '../finance';
 import { FREE_TEAM, SQUAD_MAX, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
 import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
@@ -16,8 +16,8 @@ const teamName = (game) => Object.fromEntries(game.teams.map((t) => [t.id, t.nam
 
 function financeBrief(game, teamRank) {
   const f = game.finance;
-  const progress = (o) => (o.id === 'top' ? `agora ${teamRank}.º` : o.id === 'wins' ? `${f.wins} ${f.wins === 1 ? 'vitória' : 'vitórias'}` : `${f.podiums} ${f.podiums === 1 ? 'pódio' : 'pódios'}`);
-  return { budget: f.budget, reserve: f.reserve, reputation: f.reputation, objectives: f.objectives.map((o) => ({ text: o.text, progress: progress(o) })) };
+  const progress = (o) => (o.id === 'top' ? `agora ${teamRank}.º` : o.id === 'wins' ? `${f.wins} ${f.wins === 1 ? 'vitória' : 'vitórias'}` : o.id === 'top5' ? `${f.top5 ?? 0} no top 5` : `${f.podiums} ${f.podiums === 1 ? 'pódio' : 'pódios'}`);
+  return { budget: f.budget, reserve: f.reserve, reputation: f.reputation, objectives: f.objectives.map((o) => ({ text: o.text, level: o.level ?? 'normal', progress: progress(o) })) };
 }
 
 export function dashboardModel(game) {
@@ -79,7 +79,7 @@ function seasonReport(game, names) {
 
 function seasonFinance(game) {
   const p = previewSeasonEnd(game);
-  return { objectives: p.objectives, count: p.count, reputationBefore: p.reputationBefore, reputationAfter: p.reputationAfter, budgetNext: p.budgetAfter, prize: p.prize, dismissed: p.dismissed };
+  return { objectives: p.objectives, count: p.count, reputationBefore: p.reputationBefore, reputationAfter: p.reputationAfter, budgetNext: p.budgetAfter, prize: p.prize, bonus: p.bonus, dismissed: p.dismissed };
 }
 
 export function seasonEndModel(game) {
@@ -205,6 +205,11 @@ export function allAuto(game) {
   return { ...game, riders: game.riders.map((x) => (x.teamId === game.playerTeamId ? { ...x, foco: 'auto' } : x)) };
 }
 
+const pct = (v) => `${Math.abs(Math.round(v * 1000) / 10).toString().replace('.', ',')} %`;
+const money = (v) => `${v.toFixed(1).replace('.', ',')} M€`;
+export const effectText = (e) => `Se cumprires: +${e.metRep} reputação, +${pct(e.metBudget)} orçamento, +${money(e.metBonus)}. Se falhares: ${e.failRep} reputação, −${pct(e.failBudget)} orçamento.`;
+const withEffectText = (opts) => ({ top: opts.top.map((o) => ({ ...o, effectText: effectText(o.effect) })), result: opts.result.map((o) => ({ ...o, effectText: effectText(o.effect) })) });
+
 // Pré-época: nível de treino, custos e objetivos.
 export function preseasonModel(game) {
   const f = game.finance;
@@ -227,6 +232,8 @@ export function preseasonModel(game) {
     problems,
     canStart: problems.length === 0,
     pendingCount: (game.pendingMoves ?? []).length,
+    objectiveOptions: withEffectText(objectiveOptions(strengthRanks(game.teams, game.riders)[game.playerTeamId])),
+    selectedObjectives: { top: f.objectives.find((o) => o.slot === 'top')?.level ?? 'normal', result: f.objectives.find((o) => o.slot === 'result')?.level ?? 'normal' },
   };
 }
 
@@ -245,6 +252,7 @@ export function marketModel(game) {
   const free = game.riders.filter((r) => r.teamId === FREE_TEAM);
   return {
     season,
+    open: game.finance.preseason && !game.finance.dismissed,
     reserve,
     available: availableBudget(game),
     squadSize: active.length,
@@ -266,5 +274,53 @@ export function offersModel(game) {
   return {
     reputation: game.finance.reputation,
     offers: game.finance.offers.map((o) => ({ teamId: o.teamId, name: o.name, rank: o.rank, budget: o.budget, note: o.rank > cur ? 'Equipa mais fraca' : 'Equipa mais forte' })),
+  };
+}
+
+// Calendário: as provas da época com estado, vencedor e o teu melhor resultado.
+export function calendarModel(game) {
+  const riders = new Map(allRiders(game).map((r) => [r.id, r]));
+  const next = game.calendar.findIndex((c) => !c.done);
+  return game.calendar.map((c, index) => {
+    const course = courseById(c.courseId);
+    const pos = c.done ? c.result.positions : [];
+    const win = pos.find((p) => p.position === 1);
+    const mine = pos.filter((p) => p.teamId === game.playerTeamId).map((p) => p.position);
+    return { index, name: course.name, km: course.totalKm, done: c.done, next: index === next, winner: win ? riders.get(win.riderId)?.name ?? null : null, myBest: mine.length ? Math.min(...mine) : null };
+  });
+}
+
+// Classificações completas: 10 equipas e os 20 melhores ciclistas.
+export function standingsModel(game) {
+  const st = standings(game);
+  const names = teamName(game);
+  return {
+    teams: st.teams.map((t, i) => ({ rank: i + 1, name: t.name, points: t.points, mine: t.teamId === game.playerTeamId })),
+    riders: st.riders.slice(0, 20).map((r, i) => ({ rank: i + 1, name: r.name, teamName: names[r.teamId], points: r.points, mine: r.teamId === game.playerTeamId })),
+  };
+}
+
+const LEVEL_LABEL = { seguro: 'Seguro', normal: 'Normal', ambicioso: 'Ambicioso' };
+
+// Objetivos e finanças: orçamento, reserva, salários, treino, objetivos com nível, progresso e prémio, e o balanço anterior.
+export function financeModel(game) {
+  const f = game.finance;
+  const teamRank = standings(game).teams.findIndex((t) => t.teamId === game.playerTeamId) + 1;
+  const brief = financeBrief(game, teamRank);
+  const opts = objectiveOptions(strengthRanks(game.teams, game.riders)[game.playerTeamId]);
+  return {
+    preseason: f.preseason,
+    budget: f.budget,
+    reserve: f.reserve,
+    payroll: payroll(activeSquad(game)),
+    available: availableBudget(game),
+    training: TRAINING_LEVELS[f.level]?.label ?? f.level,
+    reputation: f.reputation,
+    seasonPrize: f.seasonPrize,
+    objectives: f.objectives.map((o, i) => {
+      const e = (opts[o.slot] ?? []).find((x) => x.level === (o.level ?? 'normal'))?.effect;
+      return { text: o.text, level: o.level ?? 'normal', levelLabel: LEVEL_LABEL[o.level ?? 'normal'], progress: brief.objectives[i].progress, reward: e ? effectText(e) : '' };
+    }),
+    lastSeason: f.lastSeason,
   };
 }

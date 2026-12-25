@@ -2,14 +2,14 @@ import { TEAMS2026, buildRiders } from './data/teams2026';
 import { suggestLineup, validLineup, assignRoles } from './lineup';
 import { initProgress, trainRider, ageRider, injuriesFromLog, retireAndReplace } from './progression';
 import { ATTRS } from './data/attributes';
-import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, nextBudget, nextReputation, isDismissed, affordableLevels, coachOffers } from './finance';
+import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, objectiveEffects, applyBudgetFactor, applyReputation, isDismissed, affordableLevels, coachOffers } from './finance';
 import { activeSquad, contractYears, squadProblems } from './market';
 import { rivalRound, releaseExpired } from './marketAI';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
-export const GAME_VERSION = 5;
+export const GAME_VERSION = 6;
 export const PLAYER_TEAM_ID = 'T0';
 export const POINTS = [25, 20, 16, 13, 11, 9, 7, 5, 3, 1];
 // Fadiga nova = fadiga antiga × carry + perSpent × desgaste da corrida (`spent` do motor, ~60–150 por prova); nunca passa de max.
@@ -44,6 +44,7 @@ export function startGame(seed) {
       deficitCovered: false,
       wins: 0,
       podiums: 0,
+      top5: 0,
       seasonPrize: 0,
       lastSeason: null,
     },
@@ -56,7 +57,7 @@ export function startGame(seed) {
 export const availableBudget = (game) => Math.round((game.finance.reserve + game.finance.budget - payroll(activeSquad(game))) * 100) / 100;
 
 // Pré-época: escolhe o nível de treino e paga salários e treino. Só uma vez por época e só níveis acessíveis.
-export function startSeason(game, level) {
+export function startSeason(game, level, objectiveLevels = {}) {
   const f = game.finance;
   if (!f.preseason || !TRAINING_LEVELS[level]) return game;
   const available = availableBudget(game);
@@ -71,7 +72,8 @@ export function startSeason(game, level) {
   const mine = [...(game.pendingMoves ?? []), ...released.map((r) => ({ kind: 'free', name: r.name, price: 0 }))];
   g.marketReport = { mine, rivals: out.report.rivals.slice(0, 5) };
   g.pendingMoves = [];
-  g.finance = { ...g.finance, level, preseason: false, reserve: Math.max(0, left), deficitCovered: left < 0, wins: 0, podiums: 0, seasonPrize: 0 };
+  const rank = strengthRanks(game.teams, game.riders)[game.playerTeamId];
+  g.finance = { ...g.finance, level, preseason: false, reserve: Math.max(0, left), deficitCovered: left < 0, wins: 0, podiums: 0, top5: 0, seasonPrize: 0, objectives: makeObjectives(rank, objectiveLevels) };
   return g;
 }
 
@@ -141,6 +143,7 @@ export function finishRace(game, index, raceState) {
   g.finance.seasonPrize = Math.round((g.finance.seasonPrize + prize) * 100) / 100;
   if (mine.some((p) => p.position === 1)) g.finance.wins += 1;
   if (mine.some((p) => p.position <= 3)) g.finance.podiums += 1;
+  if (mine.some((p) => p.position <= 5)) g.finance.top5 = (g.finance.top5 ?? 0) + 1;
   g.calendar[index].done = true;
   g.calendar[index].result = { positions, progress: { gains, injuries }, prize };
   return g;
@@ -176,16 +179,19 @@ export function standings(game) {
 export function previewSeasonEnd(game) {
   const f = game.finance;
   const teamRank = standings(game).teams.findIndex((t) => t.teamId === game.playerTeamId) + 1;
-  const { met, count } = evaluateObjectives(f.objectives, { teamRank, wins: f.wins, podiums: f.podiums });
-  const reputationAfter = nextReputation(f.reputation, count);
+  const { met, count } = evaluateObjectives(f.objectives, { teamRank, wins: f.wins, podiums: f.podiums, top5: f.top5 ?? 0 });
+  const effects = objectiveEffects(f.objectives, met);
+  const reputationAfter = applyReputation(f.reputation, effects.reputation);
   return {
-    objectives: f.objectives.map((o, i) => ({ text: o.text, met: met[i] })),
+    objectives: f.objectives.map((o, i) => ({ text: o.text, level: o.level ?? 'normal', met: met[i] })),
     count,
     teamRank,
     reputationBefore: f.reputation,
     reputationAfter,
     budgetBefore: f.budget,
-    budgetAfter: nextBudget(f.budget, count),
+    budgetAfter: applyBudgetFactor(f.budget, effects.budgetFactor),
+    bonus: effects.bonus,
+    effects,
     prize: f.seasonPrize,
     dismissed: isDismissed(reputationAfter),
   };
@@ -204,6 +210,7 @@ export function newSeason(game) {
   g.finance = {
     ...g.finance,
     budget: prev.budgetAfter,
+    reserve: Math.round((g.finance.reserve + prev.bonus) * 100) / 100,
     reputation: prev.reputationAfter,
     objectives: makeObjectives(rank),
     preseason: true,
@@ -212,8 +219,9 @@ export function newSeason(game) {
     deficitCovered: false,
     wins: 0,
     podiums: 0,
+    top5: 0,
     seasonPrize: 0,
-    lastSeason: { count: prev.count, objectives: prev.objectives, reputationBefore: prev.reputationBefore, reputationAfter: prev.reputationAfter, budgetBefore: prev.budgetBefore, budgetAfter: prev.budgetAfter, prize: prev.prize },
+    lastSeason: { bonus: prev.bonus, count: prev.count, objectives: prev.objectives, reputationBefore: prev.reputationBefore, reputationAfter: prev.reputationAfter, budgetBefore: prev.budgetBefore, budgetAfter: prev.budgetAfter, prize: prev.prize },
   };
   return g;
 }

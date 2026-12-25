@@ -1,5 +1,5 @@
 import { buildRiders, TEAMS2026 } from '../src/data/teams2026';
-import { TRAINING_LEVELS, salaryOf, payroll, teamStrength, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, nextBudget, nextReputation, isDismissed, affordableLevels, coachOffers } from '../src/finance';
+import { TRAINING_LEVELS, salaryOf, payroll, teamStrength, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, nextBudget, nextReputation, isDismissed, affordableLevels, coachOffers, OBJECTIVE_LEVELS, LEVEL_EFFECT, objectiveOptions, objectiveEffects } from '../src/finance';
 
 const riders = buildRiders();
 const of = (t) => riders.filter((r) => r.teamId === t);
@@ -104,4 +104,72 @@ test('orçamento seguinte tem teto 30 e piso 5,76', () => {
   expect(nextBudget(30, 2)).toBe(30);
   expect(nextBudget(6, 0)).toBe(5.76);
   expect(nextBudget(24, 1)).toBe(24);
+});
+
+describe('níveis de objetivo', () => {
+  const ids = (o) => o.map((x) => [x.id, x.n]);
+  test('sem níveis é igual ao de hoje (normal)', () => {
+    for (const k of [1, 4, 8]) {
+      const a = makeObjectives(k);
+      const b = makeObjectives(k, { top: 'normal', result: 'normal' });
+      expect(a).toEqual(b);
+      expect(a.map((o) => o.level)).toEqual(['normal', 'normal']);
+      expect(a.map((o) => o.slot)).toEqual(['top', 'result']);
+    }
+  });
+  test('top segue n+2 / n / n−1 e respeita [1, 10]', () => {
+    const top = (k, level) => makeObjectives(k, { top: level, result: 'normal' })[0].n;
+    expect([top(1, 'seguro'), top(1, 'normal'), top(1, 'ambicioso')]).toEqual([4, 2, 1]);
+    expect([top(5, 'seguro'), top(5, 'normal'), top(5, 'ambicioso')]).toEqual([8, 6, 5]);
+    expect([top(9, 'seguro'), top(9, 'normal'), top(9, 'ambicioso')]).toEqual([10, 10, 9]);
+    expect([top(10, 'seguro'), top(10, 'normal'), top(10, 'ambicioso')]).toEqual([10, 10, 9]);
+  });
+  test('resultado: k=1 vitórias 1/2/3; k=4 pódio/1 vitória/2 vitórias; k=8 top 5/pódio/vitória', () => {
+    const res = (k, level) => ids([makeObjectives(k, { top: 'normal', result: level })[1]])[0];
+    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(1, l))).toEqual([['wins', 1], ['wins', 2], ['wins', 3]]);
+    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(4, l))).toEqual([['podium', 1], ['wins', 1], ['wins', 2]]);
+    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(8, l))).toEqual([['top5', 1], ['podium', 1], ['wins', 1]]);
+  });
+  test('nível inválido cai em normal', () => {
+    expect(makeObjectives(3, { top: 'turbo', result: undefined })).toEqual(makeObjectives(3));
+  });
+  test('objectiveOptions devolve 3+3 opções com efeito calculado', () => {
+    const o = objectiveOptions(1);
+    expect(o.top).toHaveLength(3);
+    expect(o.result).toHaveLength(3);
+    expect(o.top.map((x) => x.level)).toEqual(OBJECTIVE_LEVELS);
+    const [seguro, normal, amb] = o.result;
+    expect(seguro.effect).toEqual({ metRep: 3, metBudget: 0.045, metBonus: 0.5, failRep: -6, failBudget: -0.045 });
+    expect(normal.effect).toEqual({ metRep: 5, metBudget: 0.075, metBonus: 1.5, failRep: -10, failBudget: -0.075 });
+    expect(amb.effect.metRep).toBe(8);
+    expect(amb.effect.failRep).toBe(-13);
+    expect(amb.effect.metBonus).toBe(3.5);
+    expect(amb.effect.metBudget).toBeCloseTo(0.12, 5);
+    expect(amb.effect.failBudget).toBeCloseTo(-0.0975, 5);
+    expect(LEVEL_EFFECT.normal).toEqual({ gain: 1, loss: 1, bonus: 1.5 });
+  });
+  test('evaluateObjectives avalia top5', () => {
+    const o = makeObjectives(8, { top: 'normal', result: 'seguro' });
+    expect(evaluateObjectives(o, { teamRank: 9, wins: 0, podiums: 0, top5: 1 })).toEqual({ met: [true, true], count: 2 });
+    expect(evaluateObjectives(o, { teamRank: 9, wins: 0, podiums: 0, top5: 0 }).met).toEqual([true, false]);
+  });
+  test('tudo normal equivale a nextReputation/nextBudget', () => {
+    const o = makeObjectives(1);
+    for (const met of [[true, true], [true, false], [false, true], [false, false]]) {
+      const count = met.filter(Boolean).length;
+      const e = objectiveEffects(o, met);
+      expect(70 + e.reputation).toBe(nextReputation(70, count));
+      expect(24 * e.budgetFactor).toBeCloseTo(nextBudget(24, count), 5);
+    }
+  });
+  test('misturas de níveis', () => {
+    const o = makeObjectives(1, { top: 'ambicioso', result: 'normal' });
+    const e = objectiveEffects(o, [true, false]);
+    expect(e.reputation).toBe(8 - 10);
+    expect(e.budgetFactor).toBeCloseTo(1 + 0.12 - 0.075, 5);
+    expect(e.bonus).toBe(3.5);
+    const s = objectiveEffects(makeObjectives(1, { top: 'seguro', result: 'seguro' }), [false, false]);
+    expect(s).toMatchObject({ reputation: -12, bonus: 0 });
+    expect(s.budgetFactor).toBeCloseTo(1 - 0.09, 5);
+  });
 });

@@ -5,6 +5,7 @@ import { C, F } from './theme';
 
 // Decisões de design: balanço curto (campeão, a minha posição) e classificação completa; uma só ação, "Nova época".
 export default function SeasonEndScreen({ model, onNewSeason, onMenu }) {
+  const bonus = model.finance.bonus ?? 0;
   const ordinal = `${model.myRank}.º`;
   return (
     <Screen
@@ -19,9 +20,9 @@ export default function SeasonEndScreen({ model, onNewSeason, onMenu }) {
     >
       <Text style={styles.mine}>A tua equipa terminou em {ordinal}, com {model.myPoints} pontos.</Text>
       <Section title="Patrocinador">
-        {model.finance.objectives.map((o) => <Text key={o.text} style={o.met ? styles.ok : styles.fail}>{o.met ? '✓' : '✗'} {o.text}</Text>)}
+        {model.finance.objectives.map((o) => <Text key={o.text} style={o.met ? styles.ok : styles.fail}>{o.met ? '✓' : '✗'} {o.text} ({{ seguro: 'Seguro', normal: 'Normal', ambicioso: 'Ambicioso' }[o.level]})</Text>)}
         <Text style={styles.note}>
-          Reputação {model.finance.reputationBefore} → {model.finance.reputationAfter}. Orçamento da próxima época: {model.finance.budgetNext.toFixed(1).replace('.', ',')} M€ (valores de jogo).
+          Reputação {model.finance.reputationBefore} → {model.finance.reputationAfter}. Orçamento da próxima época: {model.finance.budgetNext.toFixed(1).replace('.', ',')} M€ (valores de jogo).{bonus > 0 ? ` Bónus de objetivos: +${bonus.toFixed(1).replace('.', ',')} M€ para a reserva.` : ''}
         </Text>
         {model.finance.dismissed ? <Text style={styles.fail}>Com esta reputação serás despedido.</Text> : null}
       </Section>

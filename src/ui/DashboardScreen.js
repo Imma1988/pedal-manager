@@ -40,7 +40,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
       ) : null}
       <Section title="Patrocinador">
         <Text style={[styles.meta, NUM]}>Orçamento {model.finance.budget.toFixed(1).replace('.', ',')} M€ · Reserva {model.finance.reserve.toFixed(1).replace('.', ',')} M€ · Reputação {model.finance.reputation}</Text>
-        {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>• {o.text} ({o.progress})</Text>)}
+        {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>• {o.text} · {{ seguro: 'Seguro', normal: 'Normal', ambicioso: 'Ambicioso' }[o.level]} ({o.progress})</Text>)}
       </Section>
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>

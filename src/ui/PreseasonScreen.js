@@ -1,22 +1,24 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import { Screen, Section, Button, Notice } from './layout';
+import { Screen, Section, Button, TextButton, Notice } from './layout';
 import { C, R, SP, NUM, F } from './theme';
 
 const fmt = (v) => `${v.toFixed(1).replace('.', ',')} M€`;
 const EFFECT = { basico: 'Treina a 70 % e recupera mais devagar', normal: 'Treino e recuperação normais', intensivo: 'Treina a 140 % e recupera mais depressa' };
 
 // Pré-época: escolhe o nível de treino. O que sobra do orçamento é a reserva para o mercado. Valores de jogo (estimativas).
-export default function PreseasonScreen({ model, onStart, onMarket }) {
+export default function PreseasonScreen({ model, onStart, onMarket, onMenu }) {
   const [level, setLevel] = useState(model.levels.find((l) => l.id === model.selected && l.affordable)?.id ?? 'basico');
+  const [objLevels, setObjLevels] = useState(model.selectedObjectives);
   const chosen = model.levels.find((l) => l.id === level);
   return (
     <Screen
       title={`Época ${model.season}`}
+      right={onMenu ? <TextButton label="Menu" onPress={onMenu} /> : null}
       subtitle={`Pré-época · ${model.teamName}`}
       footer={
         <>
-          <Button label="Começar época" onPress={() => onStart(level)} disabled={!model.canStart} />
+          <Button label="Começar época" onPress={() => onStart(level, objLevels)} disabled={!model.canStart} />
           <Button label={model.pendingCount ? `Mercado (${model.pendingCount} ${model.pendingCount === 1 ? 'movimento' : 'movimentos'})` : 'Mercado'} onPress={onMarket} secondary />
         </>
       }
@@ -54,9 +56,30 @@ export default function PreseasonScreen({ model, onStart, onMarket }) {
         ))}
       </Section>
       <Section title="Objetivos do patrocinador">
-        {model.objectives.map((o) => <Text key={o.text} style={styles.obj}>• {o.text}</Text>)}
-        <Text style={styles.note}>Reputação atual: {model.reputation}. Cumprir os dois dá mais orçamento; falhar muito pode custar-te o lugar.</Text>
+        <Text style={styles.note}>Escolhe a ambição de cada objetivo: mais risco, mais prémio. Reputação atual: {model.reputation}.</Text>
       </Section>
+      {[['top', 'Classificação de equipas'], ['result', 'Resultado em provas']].map(([slot, title]) => (
+        <Section key={slot} title={title}>
+          {model.objectiveOptions[slot].map((o) => {
+            const on = objLevels[slot] === o.level;
+            return (
+              <Pressable
+                key={o.level}
+                style={[styles.level, on && styles.levelOn]}
+                onPress={() => setObjLevels({ ...objLevels, [slot]: o.level })}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${o.text}. ${o.effectText}`}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.obj, on && { color: C.accent }]}>{o.text}</Text>
+                  <Text style={styles.sub}>{o.effectText}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </Section>
+      ))}
     </Screen>
   );
 }

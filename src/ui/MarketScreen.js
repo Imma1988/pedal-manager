@@ -23,6 +23,7 @@ export default function MarketScreen({ model, onBuy, onSell, onRenew, onBack }) 
       subtitle={`Reserva ${fmt(model.reserve)} · Plantel ${model.squadSize}`}
       right={<TextButton label="Voltar" onPress={onBack} />}
     >
+      {!model.open ? <Notice>O mercado abre na pré-época: aqui só podes consultar.</Notice> : null}
       {model.problems.length ? <Notice>{model.problems.join(' ')}</Notice> : null}
       <View style={styles.tabs}>
         {TABS.map(([id, label]) => (
@@ -44,7 +45,7 @@ export default function MarketScreen({ model, onBuy, onSell, onRenew, onBack }) 
               </Text>
               {r.reason ? <Text style={styles.reason}>{r.reason}</Text> : null}
             </View>
-            {tab === 'renew' ? (
+            {!model.open ? null : tab === 'renew' ? (
               <View style={styles.years}>
                 {[1, 2, 3].map((y) => (
                   <Pressy key={y} onPress={() => onRenew(r.id, y)} accessibilityLabel={`Renovar ${r.name} por ${y} ${y === 1 ? 'época' : 'épocas'}`} style={styles.yearBtn}>

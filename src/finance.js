@@ -34,26 +34,89 @@ export const budgetForRank = (r) => r2(24 - 1.6 * (r - 1));
 const PRIZES = [1.0, 0.6, 0.4, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.05];
 export const prizeFor = (position) => PRIZES[position - 1] ?? 0;
 
-// Dois objetivos por época, conforme a posição `k` da equipa na força (1–10).
-export function makeObjectives(k) {
+// Níveis de objetivo: cada nível multiplica os ganhos e as perdas base e dá um bónus em M€ se for cumprido. Estimativas.
+export const OBJECTIVE_LEVELS = ['seguro', 'normal', 'ambicioso'];
+export const LEVEL_EFFECT = {
+  seguro: { gain: 0.6, loss: 0.6, bonus: 0.5 },
+  normal: { gain: 1, loss: 1, bonus: 1.5 },
+  ambicioso: { gain: 1.6, loss: 1.3, bonus: 3.5 },
+};
+const BASE = { rep: 5, budget: 0.075, failRep: 10 }; // por objetivo cumprido/falhado, no nível normal
+const levelOf = (l) => (OBJECTIVE_LEVELS.includes(l) ? l : 'normal');
+
+const wins = (n) => ({ id: 'wins', n, text: `Ganhar pelo menos ${n} ${n === 1 ? 'prova' : 'provas'}` });
+const podium = { id: 'podium', n: 1, text: 'Pelo menos 1 pódio (top 3) de um ciclista teu' };
+const top5 = { id: 'top5', n: 1, text: 'Pelo menos 1 ciclista teu no top 5 de uma prova' };
+
+// Dois objetivos por época, conforme a posição `k` da equipa na força (1–10) e o nível escolhido para cada um.
+export function makeObjectives(k, levels = {}) {
+  const lt = levelOf(levels.top);
+  const lr = levelOf(levels.result);
   const n = Math.min(10, k + 1);
-  const top = { id: 'top', n, text: `Terminar no top ${n} da classificação de equipas` };
-  if (k <= 2) return [top, { id: 'wins', n: 2, text: 'Ganhar pelo menos 2 provas' }];
-  if (k <= 5) return [top, { id: 'wins', n: 1, text: 'Ganhar pelo menos 1 prova' }];
-  return [top, { id: 'podium', n: 1, text: 'Pelo menos 1 pódio (top 3) de um ciclista teu' }];
+  const nTop = lt === 'seguro' ? Math.min(10, n + 2) : lt === 'ambicioso' ? Math.max(1, n - 1) : n;
+  const top = { id: 'top', n: nTop, text: `Terminar no top ${nTop} da classificação de equipas` };
+  let result;
+  if (k <= 2) result = wins({ seguro: 1, normal: 2, ambicioso: 3 }[lr]);
+  else if (k <= 5) result = { seguro: podium, normal: wins(1), ambicioso: wins(2) }[lr];
+  else result = { seguro: top5, normal: podium, ambicioso: wins(1) }[lr];
+  return [
+    { ...top, level: lt, slot: 'top' },
+    { ...result, level: lr, slot: 'result' },
+  ];
 }
 
-export function evaluateObjectives(objectives, { teamRank, wins, podiums }) {
-  const met = objectives.map((o) => (o.id === 'top' ? teamRank <= o.n : o.id === 'wins' ? wins >= o.n : podiums >= o.n));
+const effectOf = (level) => {
+  const e = LEVEL_EFFECT[levelOf(level)];
+  return {
+    metRep: Math.round(BASE.rep * e.gain),
+    metBudget: r2(BASE.budget * e.gain * 10000) / 10000,
+    metBonus: e.bonus,
+    failRep: -Math.round(BASE.failRep * e.loss),
+    failBudget: -(r2(BASE.budget * e.loss * 10000) / 10000),
+  };
+};
+
+// As 3 opções de cada objetivo para a pré-época, com o efeito já calculado.
+export function objectiveOptions(k) {
+  const pick = (slot) => OBJECTIVE_LEVELS.map((level) => {
+    const o = makeObjectives(k, { top: 'normal', result: 'normal', [slot]: level }).find((x) => x.slot === slot);
+    return { ...o, effect: effectOf(level) };
+  });
+  return { top: pick('top'), result: pick('result') };
+}
+
+export function evaluateObjectives(objectives, { teamRank, wins: w, podiums, top5: t5 = 0 }) {
+  const met = objectives.map((o) => (o.id === 'top' ? teamRank <= o.n : o.id === 'wins' ? w >= o.n : o.id === 'top5' ? t5 >= o.n : podiums >= o.n));
   return { met, count: met.filter(Boolean).length };
+}
+
+// Efeitos de um balanço de época: reputação (soma), fator do orçamento e bónus em M€ (só dos cumpridos).
+export function objectiveEffects(objectives, met) {
+  let reputation = 0;
+  let budget = 0;
+  let bonus = 0;
+  objectives.forEach((o, i) => {
+    const e = effectOf(o.level);
+    if (met[i]) {
+      reputation += e.metRep;
+      budget += e.metBudget;
+      bonus += e.metBonus;
+    } else {
+      reputation += e.failRep;
+      budget += e.failBudget;
+    }
+  });
+  return { reputation, budgetFactor: 1 + budget, bonus: r2(bonus) };
 }
 
 const BUDGET_FACTOR = [0.85, 1, 1.15];
 // O patrocinador não cresce sem limite: teto de 1,25× o orçamento da equipa mais forte e piso de 0,6× o da mais fraca (medido no passo 4).
 const BUDGET_MAX = 30;
 const BUDGET_MIN = 5.76;
-export const nextBudget = (budget, count) => r2(clamp(budget * BUDGET_FACTOR[count], BUDGET_MIN, BUDGET_MAX));
-export const nextReputation = (rep, count) => clamp(rep + [-20, -5, 10][count], 0, 100);
+export const applyBudgetFactor = (budget, factor) => r2(clamp(budget * factor, BUDGET_MIN, BUDGET_MAX));
+export const applyReputation = (rep, delta) => clamp(Math.round(rep + delta), 0, 100);
+export const nextBudget = (budget, count) => applyBudgetFactor(budget, BUDGET_FACTOR[count]);
+export const nextReputation = (rep, count) => applyReputation(rep, [-20, -5, 10][count]);
 export const isDismissed = (rep) => rep <= 30;
 
 export function affordableLevels(available) {

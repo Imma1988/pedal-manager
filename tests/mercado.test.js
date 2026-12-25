@@ -56,5 +56,6 @@ test('10 épocas com mercado: plantéis válidos, pelotão estável e a UAE gast
   const media = hist.reduce((s, h) => s + h.spread, 0) / hist.length;
   expect(media).toBeGreaterThan(inicial.spread * 0.6);
   expect(media).toBeLessThan(inicial.spread * 1.4);
-  expect(fim.reservaDepois).toBeLessThan(150);
+  // Com os bónus dos objetivos (1,5 M€ cada, Normal) a reserva final ronda os 157 M€; sem mercado seriam ~490.
+  expect(fim.reservaDepois).toBeLessThan(170);
 }, 900000);

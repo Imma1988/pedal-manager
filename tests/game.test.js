@@ -11,7 +11,7 @@ test('startGame é determinista e serializável', () => {
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
   expect(a.calendar).toHaveLength(8);
   expect(a.calendar[0].courseId).toBe('strade-bianche');
-  expect(a.version).toBe(5);
+  expect(a.version).toBe(6);
   expect(a.riders).toHaveLength(200);
   expect(a.teams[0].name).toBe('UAE Team Emirates');
   for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
@@ -152,9 +152,9 @@ test('a fadiga acompanha o desgaste de cada ciclista', () => {
 
 describe('treino, lesões e reforma no jogo', () => {
   const { allRiders } = require('../src/game');
-  test('startGame v5 traz os campos de progressão', () => {
+  test('startGame v6 traz os campos de progressão', () => {
     const g = startGame(1);
-    expect(g.version).toBe(5);
+    expect(g.version).toBe(6);
     expect(g.retired).toEqual([]);
     for (const r of g.riders) {
       expect(r).toMatchObject({ foco: 'auto', lesao: 0 });

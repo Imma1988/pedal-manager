@@ -297,3 +297,56 @@ describe('mercado nos ecrãs', () => {
     expect(dash(g).marketReport).toEqual(g.marketReport);
   });
 });
+
+describe('menu e objetivos nos ecrãs', () => {
+  const vm = require('../src/ui/viewmodel');
+  const { availableBudget } = require('../src/game');
+  const { payroll } = require('../src/finance');
+  const { activeSquad } = require('../src/market');
+
+  test('calendarModel: 8 provas, estado, vencedor e o teu melhor', () => {
+    const m = vm.calendarModel(g2);
+    expect(m).toHaveLength(8);
+    expect(m[0]).toMatchObject({ index: 0, done: true, next: false });
+    expect(typeof m[0].winner).toBe('string');
+    expect(m[0].myBest === null || m[0].myBest >= 1).toBe(true);
+    expect(m[2]).toMatchObject({ done: false, next: true, winner: null, myBest: null });
+    expect(m.filter((x) => x.next)).toHaveLength(1);
+    expect(vm.calendarModel(g8).some((x) => x.next)).toBe(false);
+  });
+  test('standingsModel: 10 equipas e 20 ciclistas ordenados, uma equipa tua', () => {
+    const m = vm.standingsModel(g8);
+    expect(m.teams).toHaveLength(10);
+    expect(m.riders).toHaveLength(20);
+    expect(m.teams.filter((t) => t.mine)).toHaveLength(1);
+    const pts = m.teams.map((t) => t.points);
+    expect([...pts].sort((a, b) => b - a)).toEqual(pts);
+    expect(m.teams[0].rank).toBe(1);
+  });
+  test('financeModel coerente com o jogo', () => {
+    const m = vm.financeModel(g2);
+    expect(m.reserve).toBe(g2.finance.reserve);
+    expect(m.budget).toBe(g2.finance.budget);
+    expect(m.payroll).toBe(payroll(activeSquad(g2)));
+    expect(m.available).toBe(availableBudget(g2));
+    expect(m.objectives).toHaveLength(2);
+    expect(m.objectives[0]).toMatchObject({ level: 'normal' });
+    expect(m.objectives[0].reward).toMatch(/M€/);
+    expect(m.preseason).toBe(false);
+  });
+  test('preseasonModel: opções de objetivo com efeito escrito e seleção por omissão', () => {
+    const p = vm.preseasonModel(startGame(1));
+    expect(p.objectiveOptions.top).toHaveLength(3);
+    expect(p.objectiveOptions.result).toHaveLength(3);
+    for (const o of [...p.objectiveOptions.top, ...p.objectiveOptions.result]) {
+      expect(o.effectText).toContain(`+${o.effect.metRep} reputação`);
+      expect(o.effectText).toContain(`${o.effect.failRep} reputação`);
+      expect(o.effectText).toContain('M€');
+    }
+    expect(p.selectedObjectives).toEqual({ top: 'normal', result: 'normal' });
+  });
+  test('marketModel.open só na pré-época', () => {
+    expect(vm.marketModel(startGame(1)).open).toBe(true);
+    expect(vm.marketModel(g0).open).toBe(false);
+  });
+});

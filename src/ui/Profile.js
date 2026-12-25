@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { View, Text } from 'react-native';
-import Svg, { Path, Circle, Line, Rect, Defs, ClipPath, G } from 'react-native-svg';
+import Svg, { Path, Circle, Line, Rect, Defs, ClipPath, G, Text as SvgText } from 'react-native-svg';
 import { keyMoments } from '../course';
 import { C } from './theme';
 
 const H = 96;
 const PAD_X = 12;
 const PAD_TOP = 16;
-const PAD_BOT = 14;
+const PAD_BOT = 22;
 const SEG_COLOR = { subida: C.warn, descida: C.info, pave: C.pave };
 
 // Altitude (m) no início de cada troço: cada km soma km × inclinação% × 10 m.
@@ -48,6 +48,19 @@ export default function Profile({ course, km, groups, myGroupIndex }) {
   const hasPave = course.segments.some((s) => s.type === 'pave');
   const segStart = [];
   course.segments.reduce((k, s) => (segStart.push(k), k + s.km), 0);
+  // Sectores de pavé/terra numerados pela ordem em que aparecem; só se escreve o número se couber (≥ 14 px do anterior).
+  const sectorLabels = [];
+  let lastX = -99;
+  let n = 0;
+  course.segments.forEach((s, i) => {
+    if (s.type !== 'pave') return;
+    n += 1;
+    const cx = (x(segStart[i]) + x(segStart[i] + s.km)) / 2;
+    if (cx - lastX >= 14) {
+      sectorLabels.push({ n, x: cx });
+      lastX = cx;
+    }
+  });
   const order = groups.map((_, i) => i).sort((a, b) => (a === myGroupIndex) - (b === myGroupIndex)); // o teu grupo desenha-se por cima
 
   return (
@@ -56,7 +69,6 @@ export default function Profile({ course, km, groups, myGroupIndex }) {
         <Defs>
           <ClipPath id="clipDone"><Rect x="0" y="0" width={x(km)} height={H} /></ClipPath>
         </Defs>
-        <Path d={area} fill={C.surface} />
         <G clipPath="url(#clipDone)"><Path d={area} fill={C.accent} opacity={0.14} /></G>
         {pts.slice(1).map((p, i) => (
           <Path
@@ -69,10 +81,10 @@ export default function Profile({ course, km, groups, myGroupIndex }) {
           />
         ))}
         {course.segments.map((s, i) => s.type === 'pave' && (
-          <Rect key={`pb${i}`} x={x(segStart[i])} y={PAD_TOP} width={Math.max(2, x(segStart[i] + s.km) - x(segStart[i]))} height={H - PAD_BOT - PAD_TOP} fill={C.pave} opacity={0.28} />
+          <Rect key={`p${i}`} x={x(segStart[i])} y={H - PAD_BOT + 4} width={Math.max(2, x(segStart[i] + s.km) - x(segStart[i]))} height={5} fill={C.pave} />
         ))}
-        {course.segments.map((s, i) => s.type === 'pave' && (
-          <Rect key={`p${i}`} x={x(segStart[i])} y={H - PAD_BOT + 3} width={Math.max(2, x(segStart[i] + s.km) - x(segStart[i]))} height={5} fill={C.pave} />
+        {sectorLabels.map((l) => (
+          <SvgText key={`n${l.n}`} x={l.x} y={H - 2} fontSize={10} fill={C.pave} textAnchor="middle">{l.n}</SvgText>
         ))}
         {moments.map((m) => (
           <Path key={m} d={`M${x(m) - 4},3 L${x(m) + 4},3 L${x(m)},10 Z`} fill={km >= m ? C.muted : C.text} />
