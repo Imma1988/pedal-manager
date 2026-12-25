@@ -13,6 +13,7 @@ import { fmtTime, fmtGap, energyColor } from './format';
 const ROLE = { lider: 'Líder', sprinter: 'Sprinter', gregario: 'Gregário' };
 const ORDER = { seguir: 'Segue', atacar: 'Ataca', esperar_sprint: 'Espera sprint', controlar: 'Controla', proteger: 'Protege', fuga: 'Em fuga', poupar: 'Poupa' };
 
+const SMALL_GROUP = 8; // até este tamanho a lista mostra todos os nomes; acima resume os gregários rivais
 const TOP = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 8 : 52;
 
 export default function RaceScreen() {
@@ -23,9 +24,10 @@ export default function RaceScreen() {
   const [, setVersion] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [mode, setMode] = useState('importante');
-  const [openGroup, setOpenGroup] = useState(null);
+  const [openRider, setOpenRider] = useState(null); // grupo aberto = o grupo onde vai este ciclista (acompanha-o entre km)
   const bump = () => setVersion((v) => v + 1);
   const strip = useRef(null);
+  const scrolledFor = useRef(-1); // índice do meu grupo para o qual já centrei a lista
   const hold = useRef(DELAY.minor); // quanto tempo o km actual fica no ecrã (s a ×1)
   const finished = isFinished(s.state);
 
@@ -36,7 +38,7 @@ export default function RaceScreen() {
       const events = tick(s);
       if (s.paused) {
         setSpeed(0);
-        setOpenGroup(null);
+        setOpenRider(null);
       }
       bump();
       if (s.paused) return;
@@ -69,7 +71,7 @@ export default function RaceScreen() {
   const teamNames = Object.fromEntries(s.field.teams.map((t) => [t.id, t.name]));
   const feed = mode === 'equipa' || mode === 'favoritos' ? [] : buildFeed(state.log, state.riders, PLAYER_TEAM, mode, 40, state.course.totalKm - 40, teamNames);
   const ginfo = buildGroupInfo(state, gs, PLAYER_TEAM, teamNames);
-  const gOpen = openGroup !== null ? ginfo[openGroup] : null;
+  const gOpen = openRider !== null ? ginfo.find((g) => g.riders.some((r) => r.id === openRider)) ?? null : null;
   const favorites = mode === 'favoritos' ? buildFavorites(state, gs, PLAYER_TEAM, teamNames) : [];
   const roster = mode === 'equipa' ? buildRoster(state, gs, PLAYER_TEAM) : [];
   const myTeamName = teamNames[PLAYER_TEAM];
@@ -81,7 +83,7 @@ export default function RaceScreen() {
     <View style={styles.root}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? 'Momento-chave: ordens' : state.course.name}</Text>
+          <Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? s.pauseText ?? 'Momento-chave: ordens' : state.course.name}</Text>
           <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
         </View>
         {finished ? null : <TimeControl speed={speed} onSpeed={onSpeed} />}
@@ -109,13 +111,18 @@ export default function RaceScreen() {
         {gs.map((g, i) => (
           <View
             key={i}
-            onLayout={i === myIdx ? (e) => strip.current?.scrollTo({ x: e.nativeEvent.layout.x > 200 ? e.nativeEvent.layout.x - SP.lg : 0, animated: true }) : undefined}
+            onLayout={i === myIdx ? (e) => {
+              // Só centra quando o meu grupo muda de posição e nada está aberto: não volta atrás enquanto vês outro grupo.
+              if (scrolledFor.current === myIdx || openRider !== null) return;
+              scrolledFor.current = myIdx;
+              strip.current?.scrollTo({ x: e.nativeEvent.layout.x > 200 ? e.nativeEvent.layout.x - SP.lg : 0, animated: true });
+            } : undefined}
           >
             <Pressy
-              onPress={() => setOpenGroup(openGroup === i ? null : i)}
-              selected={openGroup === i}
+              onPress={() => setOpenRider(gOpen?.index === i ? null : ginfo[i]?.riders[0]?.id ?? null)}
+              selected={gOpen?.index === i}
               accessibilityLabel={`${i === myIdx ? 'O teu grupo: ' : ''}${g.riderIds.length} ciclistas, ${fmtGap(g.gapSec)}${ginfo[i]?.star ? `, com ${ginfo[i].star.name}` : ''}. Toca para ver quem vai no grupo`}
-              style={[styles.group, i === myIdx && styles.groupMine, openGroup === i && styles.groupOpen]}
+              style={[styles.group, i === myIdx && styles.groupMine, gOpen?.index === i && styles.groupOpen]}
             >
               <Text style={[styles.groupGap, NUM, i === myIdx && { color: C.accent }]}>{fmtGap(g.gapSec)}</Text>
               <Text style={[styles.groupN, NUM, i === myIdx && { color: C.accent }]}>{g.riderIds.length}</Text>
@@ -128,13 +135,13 @@ export default function RaceScreen() {
         <View style={styles.groupPanel}>
           <Text style={styles.groupPanelTitle}>{gOpen.index === 0 ? 'Grupo da frente' : `${gOpen.index + 1}.º grupo, ${fmtGap(gOpen.gapSec)}`} · {gOpen.size} {gOpen.size === 1 ? 'ciclista' : 'ciclistas'}</Text>
           <ScrollView style={{ maxHeight: 92 }}>
-            {gOpen.riders.filter((r) => r.role !== 'gregario' || r.mine).map((r) => (
+            {gOpen.riders.filter((r) => r.role !== 'gregario' || r.mine || gOpen.size <= SMALL_GROUP).map((r) => (
               <View key={r.id} style={styles.groupRow}>
                 <Text style={[styles.groupRowName, r.mine && styles.mineName]} numberOfLines={1}>{r.name}</Text>
                 <Text style={styles.cause} numberOfLines={1}>{ROLE[r.role] ?? r.role} · {r.teamName}</Text>
               </View>
             ))}
-            {gOpen.riders.filter((r) => r.role === 'gregario' && !r.mine).length > 0 ? (
+            {gOpen.size > SMALL_GROUP && gOpen.riders.filter((r) => r.role === 'gregario' && !r.mine).length > 0 ? (
               <Text style={styles.cause}>+ {gOpen.riders.filter((r) => r.role === 'gregario' && !r.mine).length} gregários de outras equipas</Text>
             ) : null}
           </ScrollView>
