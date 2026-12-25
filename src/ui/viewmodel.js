@@ -1,5 +1,6 @@
 import { standings, currentRace, POINTS } from '../game';
 import { courseById } from '../courses2026';
+import { keyMoments, momentInfo } from '../course';
 
 // Modelos de vista: funções puras que preparam os dados de cada ecrã (testáveis em Node, sem React).
 
@@ -55,5 +56,33 @@ export function seasonEndModel(game) {
     myPoints: st.teams[myRank - 1].points,
     teamTable: st.teams.map((t, i) => ({ rank: i + 1, name: t.name, points: t.points, mine: t.teamId === game.playerTeamId })),
     riderTop: st.riders.slice(0, 3).map((r, i) => ({ rank: i + 1, name: r.name, teamName: names[r.teamId], points: r.points, wins: r.wins })),
+  };
+}
+
+// Resumo antes da corrida: números do percurso, momentos-chave e favoritos rivais.
+// Favoritos: líderes das outras equipas por atributos (pavé: clássicas + resistência; resto: montanha + clássicas).
+export function briefingModel(game, index) {
+  const course = courseById(game.calendar[index].courseId);
+  const climbs = course.segments.filter((s) => s.type === 'subida').length;
+  const paves = course.segments.filter((s) => s.type === 'pave');
+  const paveKm = paves.reduce((sum, s) => sum + s.km, 0);
+  const paveRace = paveKm >= 0.08 * course.totalKm;
+  const names = teamName(game);
+  const score = (r) => (paveRace ? r.attrs.classicas + r.attrs.resistencia : r.attrs.montanha + r.attrs.classicas);
+  const favourites = game.riders
+    .filter((r) => r.role === 'lider' && r.teamId !== game.playerTeamId)
+    .sort((a, b) => score(b) - score(a))
+    .slice(0, 3)
+    .map((r) => ({ name: r.name, teamName: names[r.teamId] }));
+  const moments = keyMoments(course).map((km) => ({ km, text: momentInfo(course, km) }));
+  return {
+    name: course.name,
+    km: course.totalKm,
+    index,
+    total: game.calendar.length,
+    course,
+    facts: { climbs, paveKm, paveSectors: paves.length },
+    moments,
+    favourites,
   };
 }

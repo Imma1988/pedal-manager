@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { View, Text } from 'react-native';
 import Svg, { Path, Circle, Line, Rect, Defs, ClipPath, G } from 'react-native-svg';
 import { keyMoments } from '../course';
 import { C } from './theme';
@@ -8,7 +8,7 @@ const H = 96;
 const PAD_X = 12;
 const PAD_TOP = 16;
 const PAD_BOT = 14;
-const SEG_COLOR = { subida: C.warn, descida: C.info };
+const SEG_COLOR = { subida: C.warn, descida: C.info, pave: C.pave };
 
 // Altitude (m) no início de cada troço: cada km soma km × inclinação% × 10 m.
 export function elevationPoints(course) {
@@ -45,6 +45,9 @@ export default function Profile({ course, km, groups, myGroupIndex }) {
   const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.km).toFixed(1)},${y(p.alt).toFixed(1)}`).join(' ');
   const area = `${line} L${x(course.totalKm).toFixed(1)},${H - PAD_BOT} L${x(0).toFixed(1)},${H - PAD_BOT} Z`;
   const moments = keyMoments(course);
+  const hasPave = course.segments.some((s) => s.type === 'pave');
+  const segStart = [];
+  course.segments.reduce((k, s) => (segStart.push(k), k + s.km), 0);
   const order = groups.map((_, i) => i).sort((a, b) => (a === myGroupIndex) - (b === myGroupIndex)); // o teu grupo desenha-se por cima
 
   return (
@@ -60,10 +63,16 @@ export default function Profile({ course, km, groups, myGroupIndex }) {
             key={i}
             d={`M${x(pts[i].km).toFixed(1)},${y(pts[i].alt).toFixed(1)} L${x(p.km).toFixed(1)},${y(p.alt).toFixed(1)}`}
             stroke={SEG_COLOR[course.segments[i].type] ?? '#6F716D'}
-            strokeWidth={2.5}
+            strokeWidth={course.segments[i].type === 'pave' ? 4 : 2.5}
             strokeLinecap="round"
             fill="none"
           />
+        ))}
+        {course.segments.map((s, i) => s.type === 'pave' && (
+          <Rect key={`pb${i}`} x={x(segStart[i])} y={PAD_TOP} width={Math.max(2, x(segStart[i] + s.km) - x(segStart[i]))} height={H - PAD_BOT - PAD_TOP} fill={C.pave} opacity={0.28} />
+        ))}
+        {course.segments.map((s, i) => s.type === 'pave' && (
+          <Rect key={`p${i}`} x={x(segStart[i])} y={H - PAD_BOT + 3} width={Math.max(2, x(segStart[i] + s.km) - x(segStart[i]))} height={5} fill={C.pave} />
         ))}
         {moments.map((m) => (
           <Path key={m} d={`M${x(m) - 4},3 L${x(m) + 4},3 L${x(m)},10 Z`} fill={km >= m ? C.muted : C.text} />
@@ -82,6 +91,7 @@ export default function Profile({ course, km, groups, myGroupIndex }) {
           );
         })}
       </Svg>
+      {hasPave ? <Text style={{ color: C.pave, fontSize: 12, marginTop: 2 }}>▬ pavé / terra batida</Text> : null}
     </View>
   );
 }

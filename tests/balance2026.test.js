@@ -3,6 +3,8 @@
 //   strade-bianche 37/0 4.99h · milano-sanremo 29/0 6.84h · ronde-van-vlaanderen 34/2 6.28h
 //   paris-roubaix 8/1 5.57h · amstel-gold-race 25/1 5.82h · fleche-wallonne 37/2 4.94h
 //   liege-bastogne-liege 40/1 6.11h · il-lombardia 22/1 5.80h
+// Motor realista (2026-12-25): piso de velocidade igual para todos os papéis (80 %) e ataque/fuga pagam o dobro da energia;
+// com isso o melhor líder da Liège passou de 2,3 gregários à frente (média) para menos de 1.
 // Os limites abaixo deixam folga para o ruído de N=40.
 import { medida } from './helpers/medida';
 
@@ -38,6 +40,12 @@ describe.each(Object.keys(ALVO_H))('equilíbrio 2026: %s', (id) => {
   });
   test('o tempo do vencedor aproxima-se do real (±15 %)', () => {
     expect(Math.abs(forte.winnerH / ALVO_H[id] - 1)).toBeLessThanOrEqual(0.15);
+  });
+  test('o melhor líder não fica atrás de muitos gregários (o favorito esgotado não é mais lento que um gregário)', () => {
+    // Strade Bianche (2,5), Sanremo (1,9) e Roubaix (5,9) decidem-se em grupo/sprint ou no pavé, onde um gregário com bom sprint
+    // ou bom nas clássicas passa o líder: ficam de fora até o plantel ter especialistas (próximo passo do jogo).
+    if (['strade-bianche', 'milano-sanremo', 'paris-roubaix'].includes(id)) return;
+    expect(forte.gregAhead).toBeLessThanOrEqual(1.5);
   });
   test('o último atrasa-se menos de 70 min (percentil 90)', () => {
     expect(forte.p90LateMin).toBeLessThanOrEqual(70);

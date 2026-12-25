@@ -1,4 +1,4 @@
-import { createRace, stepKm, isFinished, groups, results } from '../src/engine';
+import { createRace, stepKm, isFinished, groups, results, energyFactor } from '../src/engine';
 import { generateField } from '../src/field';
 import { buildCourse, sampleClassic } from '../src/course';
 
@@ -137,4 +137,41 @@ test('course.pace escala as velocidades do percurso (1 = valores base)', () => {
   const razao = tempoMedio(normal) / tempoMedio(rapido);
   expect(razao).toBeGreaterThan(1.15);
   expect(razao).toBeLessThan(1.35);
+});
+
+describe('aviso de cansaço do meu líder', () => {
+  // Percurso duro e comprido: o líder esgota-se com qualquer plantel.
+  const duro = buildCourse('duro', [
+    { type: 'colinas', km: 100, gradient: 2 },
+    { type: 'subida', km: 6, gradient: 9 },
+    { type: 'colinas', km: 100, gradient: 2 },
+    { type: 'subida', km: 6, gradient: 9 },
+    { type: 'colinas', km: 48, gradient: 2 },
+  ]);
+  const tired = (seed) => runToEnd(newRace(seed, { course: duro })).log.filter((e) => e.kind === 'cansaco');
+
+  test('avisa uma só vez, só o meu líder, quando a energia desce de 40', () => {
+    let found = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const ev = tired(seed);
+      expect(ev.length).toBeLessThanOrEqual(1);
+      for (const e of ev) {
+        found++;
+        expect(e.riderId).toBe('T0-R0');
+        expect(e.text).toMatch(/sem pernas|cansad|energia/i);
+        expect(e.cause).toMatch(/40/);
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+});
+
+describe('cansaço igual para todos os papéis', () => {
+  test('piso de 80 % a energia 0 e 100 % a partir de 40', () => {
+    expect(energyFactor(100)).toBe(1);
+    expect(energyFactor(40)).toBe(1);
+    expect(energyFactor(0)).toBeCloseTo(0.8, 5);
+    expect(energyFactor(20)).toBeGreaterThan(energyFactor(0));
+    expect(energyFactor(20)).toBeLessThan(1);
+  });
 });

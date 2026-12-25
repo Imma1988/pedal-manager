@@ -4,11 +4,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts, BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import RaceScreen from './src/ui/RaceScreen';
 import HomeScreen from './src/ui/HomeScreen';
+import BriefingScreen from './src/ui/BriefingScreen';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
 import { startGame, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
-import { dashboardModel, resultModel, seasonEndModel } from './src/ui/viewmodel';
+import { dashboardModel, briefingModel, resultModel, seasonEndModel } from './src/ui/viewmodel';
 import { saveGame, loadGame } from './src/ui/storage';
 
 // Pergunta sim/não (no navegador, onde Alert não existe, usa confirm).
@@ -53,6 +54,7 @@ export default function App() {
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (screen.name === 'race') confirmar('Abandonar a corrida?', 'Perdes esta corrida; o resto do jogo fica como estava.', () => setScreen({ name: 'dashboard' }));
+      else if (screen.name === 'briefing') setScreen({ name: 'dashboard' });
       else if (screen.name === 'dashboard' || screen.name === 'seasonEnd') toMenu();
       else if (screen.name === 'home') return false;
       return true;
@@ -80,7 +82,9 @@ export default function App() {
   if (screen.name === 'home' || !game) {
     body = <HomeScreen summary={saved ? resumo(saved) : null} onContinue={continuar} onNew={novoJogo} />;
   } else if (screen.name === 'dashboard') {
-    body = <DashboardScreen model={dashboardModel(game)} onPlay={() => setScreen({ name: 'race', index: currentRace(game).index })} onSeasonEnd={() => setScreen({ name: 'seasonEnd' })} onMenu={toMenu} />;
+    body = <DashboardScreen model={dashboardModel(game)} onPlay={() => setScreen({ name: 'briefing', index: currentRace(game).index })} onSeasonEnd={() => setScreen({ name: 'seasonEnd' })} onMenu={toMenu} />;
+  } else if (screen.name === 'briefing') {
+    body = <BriefingScreen model={briefingModel(game, screen.index)} onStart={() => setScreen({ name: 'race', index: screen.index })} onBack={() => setScreen({ name: 'dashboard' })} />;
   } else if (screen.name === 'race') {
     body = (
       <RaceScreen

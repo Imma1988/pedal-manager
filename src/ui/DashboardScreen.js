@@ -13,7 +13,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onMenu }) 
       title={myTeam.name}
       subtitle={myTeam.points > 0 ? `Época ${model.season} · ${myTeam.rank}.º lugar · ${myTeam.points} pts` : `Época ${model.season} · ainda sem pontos`}
       right={<TextButton label="Menu" onPress={onMenu} />}
-      footer={nextRace ? <Button label="Jogar corrida" onPress={onPlay} /> : <Button label="Ver balanço da época" onPress={onSeasonEnd} />}
+      footer={nextRace ? <Button label="Ver prova" onPress={onPlay} /> : <Button label="Ver balanço da época" onPress={onSeasonEnd} />}
     >
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>

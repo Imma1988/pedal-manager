@@ -53,12 +53,13 @@ const COND_DEFAULT = { forma: 70, fadiga: 0, moral: 50 };
 const COND = { forma: 0.06, fadiga: 0.05, moral: 0.03, fadigaEnergia: 0.3 };
 const condFactor = (r) =>
   1 + (COND.forma * (r.forma - 70)) / 50 - (COND.fadiga * r.fadiga) / 100 + (COND.moral * (r.moral - 50)) / 50;
-// Com 40 ou mais de energia anda-se a 100 %; abaixo disso a velocidade cai até 65 % (um "gruppetto" nunca para).
-// Os líderes esgotam-se a sério; quem já só tem de terminar (gregários, sprinters) segura o ritmo até 75 %.
-const energyFactor = (e, role) => {
-  const floor = role === 'lider' ? 0.65 : 0.75;
-  return e >= 40 ? 1 : floor + (1 - floor) * (clamp(e, 0, 40) / 40);
-};
+// Com 40 ou mais de energia anda-se a 100 %; abaixo disso a velocidade cai até 80 % (um "gruppetto" nunca para).
+// Igual para todos os papéis: um favorito esgotado nunca anda mais devagar que um gregário esgotado (como no real, onde
+// o gregário se sacrifica primeiro). Quem ataca ou vai em fuga corre ao vento e paga o dobro da energia: é isso que
+// faz as más ordens custarem (chega-se ao final sem pernas), em vez de um castigo de velocidade.
+const ENERGY_FLOOR = 0.8;
+const WIND_COST = 2;
+export const energyFactor = (e) => (e >= 40 ? 1 : ENERGY_FLOOR + (1 - ENERGY_FLOOR) * (clamp(e, 0, 40) / 40));
 
 export function createRace({ course, riders, playerTeamId, seed }) {
   return {
@@ -174,7 +175,7 @@ export function stepKm(state, orders = {}) {
     const skill = r.attrs[skillKey];
     const noise = (nextFloat(state.rng) * 2 - 1) * (seg.type === 'final' ? 0.06 : 0.02);
     const vFresh = base * (0.88 + 0.24 * (skill / 100)) * condFactor(r);
-    const vmax = vFresh * energyFactor(r.energy, r.role) * (1 + noise);
+    const vmax = vFresh * energyFactor(r.energy) * (1 + noise);
     let orderEffort = ORDER_EFFORT[r.order] ?? 0.9;
     if (FOLLOW[seg.type] && r.order !== 'poupar') orderEffort = Math.max(orderEffort, FOLLOW[seg.type]);
     const effort = orderEffort * TEAM_EFFORT[state.teamEffort[r.teamId] ?? 'normal'];
@@ -226,8 +227,14 @@ export function stepKm(state, orders = {}) {
 
     let cost = ENERGY_COST[seg.type] * climbCost * pacing * (speed / i.vFresh) ** 4 * (1 - (0.4 * r.attrs.resistencia) / 100);
     if (drafting.get(r.id)) cost *= 0.75;
+    else if (LEAVES_GROUP.includes(r.order)) cost *= WIND_COST; // sozinho ou em fuga corre ao vento
     r.spent += cost * stepLen;
     r.energy = clamp(r.energy - cost * stepLen + (seg.type === 'descida' ? 0.5 * stepLen : 0), 0, 100);
+    // Aviso (só do meu líder; a energia dos rivais não se mostra): abaixo de 40 a velocidade começa a cair.
+    if (r.teamId === state.playerTeamId && r.role === 'lider' && !r.tiredWarned && r.energy < 40) {
+      r.tiredWarned = true;
+      events.push({ km: state.km, kind: 'cansaco', riderId: r.id, text: `Km ${Math.round(state.km)}: ${r.name} está a ficar sem pernas`, cause: `energia ${Math.round(r.energy)}: abaixo de 40 perde ritmo; poupa-o ou deixa o grupo ir` });
+    }
 
     const crashChance = 0.0004 * stepLen * (seg.type === 'pave' || seg.type === 'descida' ? 2 : 1);
     if (nextFloat(state.rng) < crashChance) {

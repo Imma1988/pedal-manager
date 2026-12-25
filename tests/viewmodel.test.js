@@ -52,3 +52,39 @@ test('os modelos de vista não alteram o jogo', () => {
   seasonEndModel(g2);
   expect(JSON.stringify(g2)).toBe(antes);
 });
+
+describe('briefingModel', () => {
+  const { briefingModel } = require('../src/ui/viewmodel');
+
+  test('Paris-Roubaix: muito pavé, sectores contados e momentos com texto', () => {
+    const m = briefingModel(g0, 3);
+    expect(m.name).toBe('Paris-Roubaix');
+    expect(m.index).toBe(3);
+    expect(m.total).toBe(8);
+    expect(m.facts.paveKm).toBeGreaterThan(40);
+    expect(m.facts.paveSectors).toBeGreaterThanOrEqual(20);
+    expect(m.moments.length).toBeGreaterThanOrEqual(2);
+    expect(m.moments.every((x) => x.km > 0 && typeof x.text === 'string' && x.text.length > 5)).toBe(true);
+    expect(m.moments.map((x) => x.km)).toEqual([...m.moments.map((x) => x.km)].sort((a, b) => a - b));
+  });
+
+  test('Liège: muitas subidas e sem pavé', () => {
+    const m = briefingModel(g0, 6);
+    expect(m.facts.climbs).toBeGreaterThanOrEqual(8);
+    expect(m.facts.paveKm).toBe(0);
+  });
+
+  test('favoritos: 3 líderes rivais, nunca da minha equipa, ordenados', () => {
+    const m = briefingModel(g0, 0);
+    expect(m.favourites).toHaveLength(3);
+    expect(m.favourites.every((f) => f.teamName && f.name)).toBe(true);
+    expect(m.favourites.some((f) => f.teamName === 'Aurora')).toBe(false);
+  });
+
+  test('o momento "faltam 30 km" aparece sempre', () => {
+    for (let i = 0; i < 8; i++) {
+      const m = briefingModel(g0, i);
+      expect(m.moments.some((x) => /30 km/.test(x.text))).toBe(true);
+    }
+  });
+});

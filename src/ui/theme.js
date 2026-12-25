@@ -11,6 +11,7 @@ export const C = {
   warn: '#E08A3C',
   bad: '#E5604D',
   info: '#6FA8C9',
+  pave: '#C9A27A', // pavé e terra: tom de pedra, distinto da subida (laranja) e da descida (azul)
 };
 
 export const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
@@ -26,6 +27,7 @@ export const KIND = {
   fuga: C.info,
   queda: C.bad,
   descolou: C.warn,
+  cansaco: C.warn,
   apanhado: C.good,
   chegada: C.muted,
 };
