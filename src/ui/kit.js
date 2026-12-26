@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, AccessibilityInfo, Pressable, View, Easing } from 'react-native';
+import { Animated, AccessibilityInfo, Pressable, Text, View, Easing } from 'react-native';
 import { C } from './theme';
 import { clamp01 } from './format';
 
@@ -57,16 +57,53 @@ export function Meter({ value, color, height = 4, track = C.line }) {
 }
 
 // Entrada de uma linha nova: surge e sobe 6 px (180 ms).
-export function FadeIn({ children, style }) {
+export function FadeIn({ children, style, delay = 0 }) {
   const v = useRef(new Animated.Value(0)).current;
   const reduced = useReducedMotion();
   useEffect(() => {
     if (reduced) v.setValue(1);
-    else Animated.timing(v, { toValue: 1, duration: 180, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-  }, [reduced, v]);
+    else Animated.timing(v, { toValue: 1, duration: 180, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [reduced, v, delay]);
   return (
     <Animated.View style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}>
       {children}
     </Animated.View>
   );
+}
+
+// Pulsa (opacidade 1 ↔ 0,45) enquanto `active`: chama a atenção para um momento que pede uma decisão.
+export function Pulse({ active = true, children, style }) {
+  const v = useRef(new Animated.Value(1)).current;
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    if (!active || reduced) {
+      v.setValue(1);
+      return undefined;
+    }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(v, { toValue: 0.45, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.timing(v, { toValue: 1, duration: 600, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [active, reduced, v]);
+  return <Animated.View style={[style, { opacity: v }]}>{children}</Animated.View>;
+}
+
+// Número que sobe/desce até ao valor novo (700 ms). `format` recebe o valor atual e devolve o texto.
+export function CountUp({ value, format = (x) => String(Math.round(x)), style }) {
+  const v = useRef(new Animated.Value(value)).current;
+  const [shown, setShown] = useState(value);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const id = v.addListener(({ value: x }) => setShown(x));
+    return () => v.removeListener(id);
+  }, [v]);
+  useEffect(() => {
+    if (reduced) {
+      v.setValue(value);
+      setShown(value);
+    } else Animated.timing(v, { toValue: value, duration: 700, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [value, reduced, v]);
+  return <Text style={style}>{format(shown)}</Text>;
 }

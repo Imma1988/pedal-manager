@@ -26,6 +26,7 @@ const attach = (g, rider, teamId) => {
 function release(g, rider) {
   detach(g, rider);
   rider.teamId = FREE_TEAM;
+  delete rider.salaryMult;
 }
 
 // Move para os livres os ciclistas de `teamId` com contrato expirado.

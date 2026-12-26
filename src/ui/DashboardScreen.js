@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { CountUp } from './kit';
 import Profile from './Profile';
 import { Screen, Section, Row, Button, TextButton, Notice } from './layout';
 import { C, SP, NUM, F } from './theme';
@@ -39,7 +40,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
         </Section>
       ) : null}
       <Section title="Patrocinador">
-        <Text style={[styles.meta, NUM]}>Orçamento {model.finance.budget.toFixed(1).replace('.', ',')} M€ · Reserva {model.finance.reserve.toFixed(1).replace('.', ',')} M€ · Reputação {model.finance.reputation}</Text>
+        <Text style={[styles.meta, NUM]}>Orçamento {model.finance.budget.toFixed(1).replace('.', ',')} M€ · Reserva <CountUp value={model.finance.reserve} format={(x) => x.toFixed(1).replace('.', ',')} /> M€ · Reputação {model.finance.reputation}</Text>
         {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>{o.met ? <Text style={styles.tick} accessibilityLabel="cumprido">✓ </Text> : '• '}{o.text} · {{ seguro: 'Seguro', normal: 'Normal', ambicioso: 'Ambicioso' }[o.level]} ({o.progress})</Text>)}
       </Section>
       {nextRace ? (

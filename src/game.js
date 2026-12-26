@@ -158,6 +158,7 @@ export function finishRace(game, index, raceState) {
   if (g.calendar[index].date.slice(5) === WINDOWS.summer.from) {
     const out = rivalRound({ ...g, summer: { open: true, moves: 0 } }, { summer: true });
     out.game.summer = { open: true, moves: 0 };
+    out.game.refused = [];
     out.game.summerReport = out.report.rivals.slice(0, 5);
     return out.game;
   }
@@ -225,6 +226,7 @@ export function newSeason(game) {
   g.date = `${yearOf(g.season)}-01-01`;
   g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, date: shiftYear(RACE_DATES[c.courseId], yearOf(g.season)), done: false, result: null }));
   g.summer = { open: false, moves: 0 };
+  g.refused = [];
   g.riders = g.riders.map((r) => ({ ...ageRider(r, g.season, g.seed), fadiga: 0, lesao: 0 }));
   const out = retireAndReplace(g);
   g = out.game;

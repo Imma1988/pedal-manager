@@ -3,6 +3,7 @@ import { Alert, BackHandler, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import RaceScreen from './src/ui/RaceScreen';
+import { FadeIn } from './src/ui/kit';
 import HomeScreen from './src/ui/HomeScreen';
 import BriefingScreen from './src/ui/BriefingScreen';
 import LineupScreen from './src/ui/LineupScreen';
@@ -14,7 +15,7 @@ import MenuScreen from './src/ui/MenuScreen';
 import CalendarScreen from './src/ui/CalendarScreen';
 import StandingsScreen from './src/ui/StandingsScreen';
 import FinanceScreen from './src/ui/FinanceScreen';
-import { buyRider, sellRider, renewRider } from './src/market';
+import { sellRider, negotiateBuy, negotiateRenew } from './src/market';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
@@ -48,6 +49,7 @@ export default function App() {
   const [screen, setScreen] = useState({ name: 'home' });
   const [saveFailed, setSaveFailed] = useState(false);
   const [simulating, setSimulating] = useState(false);
+  const [marketNote, setMarketNote] = useState(null);
 
   useEffect(() => {
     loadStatus().then(({ game: g, outdated: old }) => {
@@ -109,7 +111,7 @@ export default function App() {
   } else if (screen.name === 'preseason') {
     body = <PreseasonScreen model={preseasonModel(game)} onMarket={() => setScreen({ name: 'market' })} onMenu={() => openMenu('preseason')} onStart={async (level, objectiveLevels) => { await persist(startSeason(game, level, objectiveLevels)); setScreen({ name: 'dashboard' }); }} />;
   } else if (screen.name === 'market') {
-    body = <MarketScreen model={marketModel(game)} onBuy={(id) => persist(buyRider(game, id))} onSell={(id) => persist(sellRider(game, id))} onRenew={(id, y) => persist(renewRider(game, id, y))} onBack={() => (screen.from ? setScreen({ name: 'menu', from: screen.from }) : setScreen({ name: 'preseason' }))} />;
+    body = <MarketScreen model={marketModel(game)} note={marketNote} onPropose={({ kind, id, years, offer }) => { const res = kind === 'renew' ? negotiateRenew(game, id, years, offer) : negotiateBuy(game, id, offer, years); const nome = game.riders.find((r) => r.id === id)?.name; setMarketNote(res.accepted ? `${nome} aceitou a proposta.` : res.reason); persist(res.game); }} onSell={(id) => { setMarketNote(null); persist(sellRider(game, id)); }} onBack={() => { setMarketNote(null); screen.from ? setScreen({ name: 'menu', from: screen.from }) : setScreen({ name: 'preseason' }); }} />;
   } else if (screen.name === 'menu') {
     body = (
       <MenuScreen
@@ -194,7 +196,7 @@ export default function App() {
   }
   return (
     <>
-      {body}
+      <FadeIn key={screen.name} style={{ flex: 1 }}>{body}</FadeIn>
       <StatusBar style="light" />
     </>
   );

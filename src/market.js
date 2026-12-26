@@ -1,5 +1,5 @@
 import { ATTRS } from './data/attributes';
-import { salaryOf, payroll } from './finance';
+import { salaryOf, payroll, strengthRanks } from './finance';
 import { ageOf, roomOf, rngFor } from './progression';
 import { nextFloat } from './rng';
 
@@ -97,7 +97,9 @@ export function sellRider(game, riderId) {
   g.finance.reserve = r2(g.finance.reserve + value);
   const team = g.teams.find((t) => t.id === g.playerTeamId);
   team.riderIds = team.riderIds.filter((id) => id !== riderId);
-  g.riders.find((r) => r.id === riderId).teamId = FREE_TEAM;
+  const sold = g.riders.find((r) => r.id === riderId);
+  sold.teamId = FREE_TEAM;
+  delete sold.salaryMult;
   move(g, 'out', rider.name, value);
   countSummer(g);
   return g;
@@ -120,3 +122,51 @@ export function renewAll(game, years = 2) {
   for (const r of game.riders.filter((x) => x.teamId === game.playerTeamId && isExpired(x, game.season))) g = renewRider(g, r.id, years);
   return g;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Negociação (versão simples): o ciclista pede o salário de mercado; o jogador oferece menos, o pedido ou mais, e o ciclista
+// aceita ou recusa. Probabilidades e pesos são ESTIMATIVAS DE JOGO. A recusa bloqueia esse ciclista até ao fim da janela.
+// ---------------------------------------------------------------------------------------------------------------------
+export const OFFERS = [
+  { id: 'baixa', mult: 0.9, label: 'Baixa (−10 %)' },
+  { id: 'pedido', mult: 1, label: 'O pedido' },
+  { id: 'alta', mult: 1.15, label: 'Alta (+15 %)' },
+];
+const offerOf = (id) => OFFERS.find((o) => o.id === id) ?? OFFERS[1];
+
+// Probabilidade de aceitar (0,05–0,95), sem sorte: moral, atração da tua equipa (pesa mais nos melhores), oferta e situação.
+export function acceptChance(game, riderId, offerId = 'pedido', kind = 'buy', rankGiven = null) {
+  const rider = game.riders.find((r) => r.id === riderId);
+  if (!rider) return 0;
+  const rank = rankGiven ?? strengthRanks(game.teams, game.riders)[game.playerTeamId] ?? 5;
+  const appeal = (5.5 - rank) / 4.5; // 1 = a equipa mais forte, −1 = a mais fraca
+  const quality = clamp((topAttr(rider) - 65) / 25, 0, 1);
+  let p = 0.55;
+  p += 0.25 * ((rider.moral ?? 50) - 50) / 50;
+  p += (0.1 + 0.2 * quality) * appeal;
+  p += (offerOf(offerId).mult - 1) * 2;
+  p += kind === 'renew' ? 0.1 : kind === 'buy' && rider.teamId !== FREE_TEAM ? -0.05 : 0;
+  return clamp(r2(p), 0.05, 0.95);
+}
+export const chanceLabel = (p) => (p >= 0.7 ? 'Provável' : p >= 0.4 ? 'Incerto' : 'Improvável');
+
+const refusedHere = (game, riderId) => (game.refused ?? []).includes(riderId);
+const roll = (game, riderId) => nextFloat(rngFor(game.seed, game.season, game.date, riderId, 'negociacao'));
+function decide(game, riderId, offerId, kind, apply) {
+  const rider = game.riders.find((r) => r.id === riderId);
+  if (refusedHere(game, riderId)) return { game, accepted: false, chance: 0, reason: `${rider?.name ?? 'O ciclista'} já recusou nesta janela.` };
+  const done = apply(game);
+  if (done === game) return { game, accepted: false, chance: 0, reason: 'Indisponível (reserva, plantel ou contrato).' };
+  const mult = offerOf(offerId).mult;
+  const withWage = clone(done);
+  withWage.riders.find((r) => r.id === riderId).salaryMult = mult;
+  if (marketBudget(withWage) < 0) return { game, accepted: false, chance: 0, reason: 'Sem orçamento para esse salário.' };
+  const chance = acceptChance(game, riderId, offerId, kind);
+  if (roll(game, riderId) < chance) return { game: withWage, accepted: true, chance, reason: null };
+  const g = clone(game);
+  g.refused = [...(g.refused ?? []), riderId];
+  return { game: g, accepted: false, chance, reason: `${rider.name} recusou a proposta.` };
+}
+
+export const negotiateBuy = (game, riderId, offerId = 'pedido', years = 2) => decide(game, riderId, offerId, 'buy', (g) => buyRider(g, riderId, years));
+export const negotiateRenew = (game, riderId, years = 2, offerId = 'pedido') => decide(game, riderId, offerId, 'renew', (g) => renewRider(g, riderId, years));

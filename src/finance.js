@@ -14,7 +14,9 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const topAttr = (r) => Math.max(...ATTRS.map((a) => r.attrs[a]));
 
 export const salaryOf = (rider) => r2(0.1 + 2.4 * clamp((topAttr(rider) - 55) / 44, 0, 1) ** 2);
-export const payroll = (riders) => r2(riders.reduce((s, r) => s + salaryOf(r), 0));
+// Salário pedido (`salaryOf`) e salário realmente acordado (`wageOf`: a oferta aceite na negociação, 1 se nunca houve).
+export const wageOf = (rider) => r2(salaryOf(rider) * (rider.salaryMult ?? 1));
+export const payroll = (riders) => r2(riders.reduce((s, r) => s + wageOf(r), 0));
 
 export function teamStrength(riders) {
   const top = riders.map(topAttr).sort((a, b) => b - a).slice(0, 7);

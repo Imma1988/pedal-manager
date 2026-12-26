@@ -1,6 +1,6 @@
 import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, POINTS } from '../game';
 import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf, objectiveOptions } from '../finance';
-import { FREE_TEAM, SQUAD_MAX, SUMMER_MOVES, summerOpen, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
+import { OFFERS, acceptChance, chanceLabel, FREE_TEAM, SQUAD_MAX, SUMMER_MOVES, summerOpen, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
 import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
 import { ageOf, focusAttr, potentialLabel } from '../progression';
@@ -262,6 +262,14 @@ export function marketModel(game) {
   const byOvr = (a, b) => b.ovr - a.ovr || (a.name < b.name ? -1 : 1);
   const active = activeSquad(game);
   const reserve = game.finance.reserve;
+  const myRank = strengthRanks(game.teams, game.riders)[game.playerTeamId];
+  const refused = new Set(game.refused ?? []);
+  // Propostas possíveis a um ciclista: salário que ficaria com cada oferta e a probabilidade de aceitar (sem sorte).
+  const proposals = (r, kind) => ({
+    ask: salaryOf(r),
+    refused: refused.has(r.id),
+    offers: OFFERS.map((o) => { const c = acceptChance(game, r.id, o.id, kind, myRank); return { id: o.id, label: o.label, wage: Math.round(salaryOf(r) * o.mult * 100) / 100, chance: c, chanceLabel: chanceLabel(c) }; }),
+  });
   const buyReason = (id, price) => (price > reserve ? 'Reserva insuficiente' : active.length >= SQUAD_MAX ? 'Plantel cheio' : buyRider(game, id) === game ? 'Indisponível' : null);
   const names = teamName(game);
   const mine = game.riders.filter((r) => r.teamId === game.playerTeamId);
@@ -278,9 +286,9 @@ export function marketModel(game) {
     squadSize: active.length,
     problems: squadProblems(active),
     tabs: {
-      renew: mine.filter((r) => isExpired(r, season)).map((r) => ({ ...row(r), salary: salaryOf(r) })).sort(byOvr),
-      free: free.map((r) => ({ ...row(r), price: freePrice(r, season), reason: buyReason(r.id, freePrice(r, season)) })).sort(byOvr),
-      others: rival.map((r) => ({ ...row(r), price: marketPrice(r, season), teamName: names[r.teamId], reason: buyReason(r.id, marketPrice(r, season)) })).sort(byOvr),
+      renew: mine.filter((r) => isExpired(r, season)).map((r) => ({ ...row(r), salary: salaryOf(r), ...proposals(r, 'renew') })).sort(byOvr),
+      free: free.map((r) => ({ ...row(r), price: freePrice(r, season), reason: buyReason(r.id, freePrice(r, season)), ...proposals(r, 'buy') })).sort(byOvr),
+      others: rival.map((r) => ({ ...row(r), price: marketPrice(r, season), teamName: names[r.teamId], reason: buyReason(r.id, marketPrice(r, season)), ...proposals(r, 'buy') })).sort(byOvr),
       sell: active.map((r) => ({ ...row(r), saleValue: saleValue(r, season), reason: sellRider(game, r.id) === game ? 'Plantel no mínimo' : null })).sort(byOvr),
     },
     canBuy: (id) => buyRider(game, id) !== game,

@@ -6,7 +6,7 @@ import { raceField, raceSeed } from '../game';
 import { courseById } from '../courses2026';
 import Profile from './Profile';
 import OrderBar, { TimeControl } from './OrderBar';
-import { Meter, FadeIn, Pressy } from './kit';
+import { Meter, FadeIn, Pressy, Pulse } from './kit';
 import { buildFeed, buildRoster, buildGroupInfo, buildFavorites } from './feed';
 import { kmDelay, DELAY } from './pacing';
 import { C, R, SP, NUM, F, KIND } from './theme';
@@ -90,7 +90,7 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
     <View style={styles.root}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
-          <Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? s.pauseText ?? 'Momento-chave: ordens' : state.course.name}</Text>
+          <Pulse active={paused}><Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? s.pauseText ?? 'Momento-chave: ordens' : state.course.name}</Text></Pulse>
           <View style={styles.kmRow}>
             <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
             {finished ? null : (

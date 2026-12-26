@@ -1,5 +1,6 @@
 import React from 'react';
 import { Text, StyleSheet } from 'react-native';
+import { FadeIn } from './kit';
 import { Screen, Section, Row, Button, Notice } from './layout';
 import { fmtTime } from './format';
 import { C, NUM } from './theme';
@@ -15,8 +16,10 @@ export default function ResultScreen({ model, saveFailed, last, onContinue }) {
     >
       {saveFailed ? <Notice>Não foi possível guardar o jogo. Podes continuar, mas o progresso desta prova pode perder-se se fechares a app.</Notice> : null}
       <Section title="Top 10">
-        {model.top10.map((r) => (
-          <Row key={r.position} rank={r.position} name={r.name} sub={`${r.teamName} · ${r.position === 1 ? fmtTime(r.timeSec) : `+${fmtTime(r.timeSec - model.winnerTimeSec)}`}`} value={r.points || ''} mine={r.mine} />
+        {model.top10.map((r, i) => (
+          <FadeIn key={r.position} delay={i * 45}>
+          <Row rank={r.position} name={r.name} sub={`${r.teamName} · ${r.position === 1 ? fmtTime(r.timeSec) : `+${fmtTime(r.timeSec - model.winnerTimeSec)}`}`} value={r.points || ''} mine={r.mine} />
+          </FadeIn>
         ))}
       </Section>
       {model.progress.injuries.length > 0 ? (
