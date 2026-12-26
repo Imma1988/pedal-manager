@@ -4,7 +4,7 @@ import { Screen, Section, Row, TextButton } from './layout';
 // Classificações completas: 10 equipas e os 20 melhores ciclistas.
 export default function StandingsScreen({ model, season, onBack }) {
   return (
-    <Screen title="Classificações" subtitle={`Época ${season}`} right={<TextButton label="Voltar" onPress={onBack} />}>
+    <Screen title="Classificações" subtitle={`Época ${season}`} right={onBack ? <TextButton label="Voltar" onPress={onBack} /> : null}>
       <Section title="Equipas">
         {model.teams.map((t) => <Row key={t.rank} rank={t.rank} name={t.name} value={t.points} mine={t.mine} />)}
       </Section>

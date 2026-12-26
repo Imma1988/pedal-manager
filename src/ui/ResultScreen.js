@@ -12,7 +12,7 @@ export default function ResultScreen({ model, saveFailed, last, onContinue }) {
     <Screen
       title={model.raceName}
       subtitle={model.isTour ? `Classificação geral · ${model.km} km · vencedor em ${fmtTime(model.winnerTimeSec)}` : `Vencedor em ${fmtTime(model.winnerTimeSec)} · ${model.km} km`}
-      footer={<Button label={last ? 'Ver balanço da época' : 'Continuar'} onPress={onContinue} />}
+      footer={<Button label="Voltar ao painel" onPress={onContinue} />}
     >
       {saveFailed ? <Notice>Não foi possível guardar o jogo. Podes continuar, mas o progresso desta prova pode perder-se se fechares a app.</Notice> : null}
       <Section title="Top 10">

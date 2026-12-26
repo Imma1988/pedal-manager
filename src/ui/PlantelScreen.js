@@ -13,7 +13,7 @@ export default function PlantelScreen({ model, onFocus, onAllAuto, onBack }) {
     <Screen
       title="Plantel"
       subtitle="Treino"
-      right={<TextButton label="Voltar" onPress={onBack} />}
+      right={onBack ? <TextButton label="Voltar" onPress={onBack} /> : null}
       footer={<Button label="Tudo automático" onPress={onAllAuto} secondary />}
     >
       {model.groups.map((g) => (

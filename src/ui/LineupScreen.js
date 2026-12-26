@@ -6,8 +6,8 @@ import { C, R, SP, NUM, F } from './theme';
 import { energyColor } from './format';
 
 // Convocatória: 7 ciclistas e um líder. Tocar escolhe ou retira; "Líder" marca o líder; "Sugestão" repõe a escolha automática.
-// Arranca já com a sugestão, por isso dá para largar com um toque.
-export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onStart, onSimulate, simulating, onBack }) {
+// Abre a partir do painel e "Confirmar" volta ao painel com a escolha guardada.
+export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onConfirm, onBack }) {
   return (
     <Screen
       title="Convocatória"
@@ -18,12 +18,15 @@ export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onS
           <Text style={[styles.count, NUM]} accessibilityLiveRegion="polite">
             {model.chosen}/{model.size} escolhidos{model.leaderId ? '' : ' · falta marcar o líder'}
           </Text>
-          <Button label="Largar" onPress={onStart} disabled={!model.canStart || simulating} />
-          <Button label={simulating ? 'A simular…' : 'Simular'} onPress={onSimulate} disabled={!model.canStart || simulating} secondary />
-          <Button label="Sugestão" onPress={onSuggest} secondary />
+          <Button label="Confirmar convocatória" onPress={onConfirm} disabled={!model.canStart} />
+          <TextButton label="Repor a sugestão" onPress={onSuggest} />
         </>
       }
     >
+      <View style={styles.legend} accessibilityLabel="Legenda: barra da esquerda é a forma, barra da direita é a frescura">
+        <View style={styles.legendItem}><View style={[styles.swatch, { backgroundColor: C.info }]} /><Text style={styles.note}>Forma (esq.)</Text></View>
+        <View style={styles.legendItem}><View style={[styles.swatch, { backgroundColor: C.good }]} /><Text style={styles.note}>Frescura (dta.; verde fresco, vermelho cansado)</Text></View>
+      </View>
       {model.groups.map((g) => (
         <Section key={g.type} title={g.label}>
           {g.riders.map((r) => (
@@ -59,7 +62,7 @@ export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onS
           ))}
         </Section>
       ))}
-      <Text style={styles.note}>Barras: forma (azul) e frescura (cor). Toque longo também marca o líder.</Text>
+      <Text style={styles.note}>Toque longo num ciclista também o marca como líder.</Text>
     </Screen>
   );
 }
@@ -68,7 +71,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 64, borderBottomWidth: 1, borderBottomColor: C.line, borderRadius: R.sm },
   rowOn: { backgroundColor: C.surface },
   main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SP.md, paddingVertical: SP.sm, paddingHorizontal: SP.sm, minHeight: 64 },
-  box: { width: 24, height: 24, borderRadius: R.sm, borderWidth: 2, borderColor: C.muted, alignItems: 'center', justifyContent: 'center' },
+  box: { width: 28, height: 28, borderRadius: R.sm, borderWidth: 2, borderColor: C.muted, alignItems: 'center', justifyContent: 'center' },
   boxOn: { borderColor: C.accent, backgroundColor: C.accent },
   tick: { color: C.onAccent, fontWeight: '800', fontSize: 15, lineHeight: 18 },
   name: { fontSize: 16, color: C.text, fontWeight: '600' },
@@ -80,4 +83,7 @@ const styles = StyleSheet.create({
   leadText: { fontFamily: F.semi, fontSize: 16, color: C.muted },
   count: { fontSize: 15, color: C.muted, textAlign: 'center' },
   note: { fontSize: 13, color: C.muted },
+  legend: { gap: SP.xs },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: SP.sm },
+  swatch: { width: 14, height: 6, borderRadius: 3 },
 });

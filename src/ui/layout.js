@@ -55,9 +55,9 @@ export function Button({ label, onPress, disabled, secondary }) {
 }
 
 // Botão de texto pequeno com área de toque de 48 px.
-export function TextButton({ label, onPress }) {
+export function TextButton({ label, onPress, disabled }) {
   return (
-    <Pressy onPress={onPress} accessibilityLabel={label} style={styles.textBtn}>
+    <Pressy onPress={onPress} disabled={disabled} accessibilityLabel={label} style={[styles.textBtn, disabled && styles.btnOff]}>
       <Text style={styles.textBtnText}>{label}</Text>
     </Pressy>
   );

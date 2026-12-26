@@ -14,7 +14,7 @@ export default function SeasonEndScreen({ model, onNewSeason, onMenu }) {
       footer={
         <>
           <Button label="Nova época" onPress={onNewSeason} />
-          <Button label="Menu" onPress={onMenu} secondary />
+          <Button label="Jogo" onPress={onMenu} secondary />
         </>
       }
     >

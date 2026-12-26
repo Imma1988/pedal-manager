@@ -8,7 +8,7 @@ const fmt = (v) => `${v.toFixed(1).replace('.', ',')} M€`;
 // Objetivos e finanças: orçamento, reserva, salários, objetivos escolhidos com progresso e prémio, balanço da época anterior.
 export default function FinanceScreen({ model, season, onBack }) {
   return (
-    <Screen title="Objetivos e finanças" subtitle={`Época ${season}`} right={<TextButton label="Voltar" onPress={onBack} />}>
+    <Screen title="Objetivos e finanças" subtitle={`Época ${season}`} right={onBack ? <TextButton label="Voltar" onPress={onBack} /> : null}>
       <Section title="Objetivos do patrocinador">
         {model.objectives.map((o) => (
           <View key={o.text} style={styles.obj}>

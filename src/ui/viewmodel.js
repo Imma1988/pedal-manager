@@ -41,21 +41,62 @@ export const dateLabel = (iso) => `${+iso.slice(8, 10)} ${monthOf(iso).slice(0, 
 
 const raceDay = (game, race) => (race.stage ? game.calendar[race.index].stages[race.stage.index].date : game.calendar[race.index].date);
 
-export function dashboardModel(game) {
+// Resumo da convocatória no painel. Numa volta já iniciada a convocatória está fixa: mostra quem ainda segue em prova.
+function prepOf(game, race, selection) {
+  if (!race) return null;
+  if (race.stage && race.stage.index > 0) {
+    const mine = raceField(game, race.index, undefined, race.stage.index).riders.filter((r) => r.teamId === game.playerTeamId);
+    return { chosen: mine.length, size: LINEUP_SIZE, leaderName: mine.find((r) => r.role === 'lider')?.name ?? null, canStart: true, canRace: mine.length > 0, fixed: true, followers: mine.map((r) => r.name) };
+  }
+  const m = lineupModel(game, race.index, selection ?? initialSelection(game, race.index));
+  const leader = m.groups.flatMap((g) => g.riders).find((r) => r.id === m.leaderId);
+  return { chosen: m.chosen, size: m.size, leaderName: leader?.name ?? null, canStart: m.canStart, canRace: m.canStart, fixed: false, followers: [] };
+}
+
+// Último resultado: a prova (ou etapa) mais recente já corrida.
+function lastResultOf(game) {
+  for (let i = game.calendar.length - 1; i >= 0; i--) {
+    const e = game.calendar[i];
+    if (!e.stages) {
+      if (!e.done) continue;
+      const m = resultModel(game, i);
+      return { kind: 'race', index: i, stage: null, raceName: m.raceName, best: m.mine[0] ? { position: m.mine[0].position, name: m.mine[0].name } : null, prize: e.result.prize ?? null };
+    }
+    if (e.done) {
+      const m = resultModel(game, i);
+      return { kind: 'tour', index: i, stage: null, raceName: m.raceName, best: m.mine[0] ? { position: m.mine[0].position, name: m.mine[0].name } : null, prize: e.result.prize ?? null };
+    }
+    const si = e.stages.map((x) => x.done).lastIndexOf(true);
+    if (si >= 0) {
+      const m = stageResultModel(game, i, si);
+      return { kind: 'stage', index: i, stage: si, raceName: m.raceName, best: m.myStage ? { position: m.myStage.position, name: m.myStage.name } : null, prize: m.prize ?? null };
+    }
+  }
+  return null;
+}
+
+export function dashboardModel(game, selection) {
   const st = standings(game);
   const race = currentRace(game);
   const mineIdx = st.teams.findIndex((t) => t.teamId === game.playerTeamId);
   const rows = st.teams.map((t, i) => ({ rank: i + 1, teamId: t.teamId, name: t.name, points: t.points, mine: t.teamId === game.playerTeamId }));
   const names = teamName(game);
+  const prep = prepOf(game, race, selection);
+  const injured = game.riders.filter((r) => r.teamId === game.playerTeamId && !isAvailable(r)).length;
+  const attention = [];
+  if (injured > 0) attention.push({ id: 'injured', text: `${injured} ${injured === 1 ? 'lesionado' : 'lesionados'} no plantel`, target: 'plantel' });
+  if (prep && !prep.fixed && !prep.canStart) attention.push({ id: 'lineup', text: prep.chosen < prep.size ? `Convocatória incompleta: ${prep.chosen} de ${prep.size}` : 'Convocatória sem líder: marca quem lidera', target: 'lineup' });
   return {
     season: game.season,
     today: dateLabel(game.date),
-    nextRace: race ? { stage: race.stage ? { index: race.stage.index, count: race.stage.count } : null, id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length, date: dateLabel(raceDay(game, race)), daysTo: Math.max(0, daysBetween(game.date, raceDay(game, race))) } : null,
+    nextRace: race ? { stage: race.stage ? { index: race.stage.index, count: race.stage.count } : null, id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length, date: dateLabel(raceDay(game, race)), daysTo: Math.max(0, daysBetween(game.date, raceDay(game, race))), prep } : null,
     report: game.report && game.calendar.every((c) => !c.done) ? seasonReport(game, names) : null,
     finance: financeBrief(game, mineIdx + 1),
     marketReport: game.marketReport ?? null,
     hasInjured: game.riders.filter((r) => r.teamId === game.playerTeamId && !isAvailable(r)).length,
     myTeam: { rank: mineIdx + 1, points: st.teams[mineIdx].points, name: st.teams[mineIdx].name },
+    attention,
+    lastResult: lastResultOf(game),
     teamTable: rows.filter((r, i) => i < 5 || r.mine),
     riderTable: st.riders.slice(0, 5).map((r, i) => ({ rank: i + 1, name: r.name, teamName: names[r.teamId], points: r.points, mine: r.teamId === game.playerTeamId })),
   };
@@ -190,6 +231,14 @@ export function lineupModel(game, index, selection) {
 }
 
 export const initialSelection = (game, index) => playerSuggestion(game, index);
+
+// Rascunho da convocatória: só vale para a mesma prova da mesma época; senão volta a sugestão.
+// Também é recusado se algum escolhido já não é do plantel ou está indisponível (venda, lesão, outro jogo).
+export const draftFor = (draft, game, index) => {
+  const ok = draft && draft.season === game.season && draft.index === index
+    && draft.selection.riderIds.every((id) => game.riders.some((r) => r.id === id && r.teamId === game.playerTeamId && isAvailable(r)));
+  return ok ? draft.selection : initialSelection(game, index);
+};
 
 // Tocar num ciclista escolhe-o ou retira-o (o 8.º é ignorado; retirar o líder limpa o líder).
 export function toggleSelection(selection, riderId, blocked = new Set()) {
@@ -452,3 +501,8 @@ export function stageResultModel(game, index, stageIdx) {
     injured: (st.result.injuries ?? []).map((id) => riders.get(id)).filter((r) => r && r.teamId === game.playerTeamId).map((r) => r.name),
   };
 }
+
+// Separador da barra de navegação que corresponde a cada ecrã (null: sem barra). Pré-época e fim de época mantêm a barra
+// com o Painel ativo, para continuares a chegar ao plantel, ao calendário e ao mercado.
+const TAB_OF = { dashboard: 'painel', preseason: 'painel', seasonEnd: 'painel', plantel: 'plantel', calendar: 'calendario', standings: 'calendario', market: 'mercado', finance: 'financas' };
+export const tabOf = (screenName) => TAB_OF[screenName] ?? null;

@@ -12,7 +12,7 @@ export default function StageResultScreen({ model, saveFailed, onNext }) {
     <Screen
       title={`Etapa ${model.stageNo} de ${model.stageCount}`}
       subtitle={`${model.raceName} · ${model.stageName}`}
-      footer={<Button label={model.isLast ? 'Ver resultado final' : 'Continuar'} onPress={onNext} />}
+      footer={<Button label="Voltar ao painel" onPress={onNext} />}
     >
       {saveFailed ? <Notice>Não foi possível guardar o jogo. Podes continuar, mas o progresso pode perder-se se fechares a app.</Notice> : null}
       {model.ttt ? <Text style={styles.note}>Contrarrelógio por equipas: cada equipa conta o tempo do seu 4.º ciclista (estimativa de jogo).</Text> : null}

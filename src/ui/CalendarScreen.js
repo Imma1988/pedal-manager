@@ -6,7 +6,7 @@ import { C, SP, NUM, F } from './theme';
 // Calendário da época: estado de cada prova, vencedor e o teu melhor resultado.
 export default function CalendarScreen({ model, season, onBack }) {
   return (
-    <Screen title="Calendário" subtitle={`Época ${season}`} right={<TextButton label="Voltar" onPress={onBack} />}>
+    <Screen title="Calendário" subtitle={`Época ${season}`} right={onBack ? <TextButton label="Voltar" onPress={onBack} /> : null}>
       {model.map((c, i) => (
         <React.Fragment key={c.index}>
         {i === 0 || model[i - 1].month !== c.month ? <Text style={styles.month}>{c.month}{c.month.startsWith('agosto') ? ' · janela de mercado 1–15 ago' : ''}</Text> : null}

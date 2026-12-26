@@ -19,7 +19,7 @@ export function useReducedMotion() {
 }
 
 // Botão com feedback ao toque: encolhe um pouco (só transform, rápido a entrar e a sair).
-export function Pressy({ onPress, style, children, accessibilityLabel, selected, disabled }) {
+export function Pressy({ onPress, style, children, accessibilityLabel, selected, disabled, accessibilityRole = 'button', containerStyle }) {
   const scale = useRef(new Animated.Value(1)).current;
   const reduced = useReducedMotion();
   const to = (v, ms) => !reduced && Animated.timing(scale, { toValue: v, duration: ms, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
@@ -28,10 +28,11 @@ export function Pressy({ onPress, style, children, accessibilityLabel, selected,
       onPress={onPress}
       onPressIn={() => to(0.96, 90)}
       onPressOut={() => to(1, 140)}
-      accessibilityRole="button"
+      accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ selected: !!selected, disabled: !!disabled }}
       disabled={disabled}
+      style={containerStyle}
     >
       <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>
     </Pressable>

@@ -22,7 +22,7 @@ export default function MarketScreen({ model, note, onPropose, onSell, onBack })
     <Screen
       title="Mercado"
       subtitle={`Reserva para gastar ${fmt(model.reserve)} · Plantel ${model.squadSize}`}
-      right={<TextButton label="Voltar" onPress={onBack} />}
+      right={onBack ? <TextButton label="Voltar" onPress={onBack} /> : null}
     >
       {!model.open ? <Notice>O mercado abre na pré-época e de 1 a 15 de agosto: aqui só podes consultar.</Notice> : null}
       {model.window === 'verão' ? <Notice>Janela de verão (até 15 de agosto): ainda podes fazer {model.movesLeft} {model.movesLeft === 1 ? 'movimento' : 'movimentos'} (compras ou vendas).</Notice> : null}

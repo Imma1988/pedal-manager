@@ -18,7 +18,7 @@ export default function PreseasonScreen({ model, choice, onChoice, onStart, onMa
   return (
     <Screen
       title={`Época ${model.season}`}
-      right={onMenu ? <TextButton label="Menu" onPress={onMenu} /> : null}
+      right={onMenu ? <TextButton label="Jogo" onPress={onMenu} /> : null}
       subtitle={`Pré-época · ${model.teamName}`}
       footer={
         <>
