@@ -3,7 +3,6 @@ import { Alert, BackHandler, Platform } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts, BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import RaceScreen from './src/ui/RaceScreen';
-import { FadeIn } from './src/ui/kit';
 import HomeScreen from './src/ui/HomeScreen';
 import BriefingScreen from './src/ui/BriefingScreen';
 import LineupScreen from './src/ui/LineupScreen';
@@ -196,7 +195,7 @@ export default function App() {
   }
   return (
     <>
-      <FadeIn key={screen.name} style={{ flex: 1 }}>{body}</FadeIn>
+      {body}
       <StatusBar style="light" />
     </>
   );
