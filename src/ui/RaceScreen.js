@@ -91,18 +91,18 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Pulse active={paused}><Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? s.pauseText ?? 'Momento-chave: ordens' : state.course.name}</Text></Pulse>
-          <View style={styles.kmRow}>
-            <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
-            {finished ? null : (
-              <Pressy onPress={simulateRest} accessibilityLabel="Simular o resto da corrida com as ordens atuais" style={styles.simBtn}>
-                <Text style={styles.simText}>Simular o resto</Text>
-              </Pressy>
-            )}
-          </View>
+          <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
         </View>
         {finished ? null : <TimeControl speed={speed} onSpeed={onSpeed} />}
       </View>
       <View style={styles.progress}><Meter value={state.km / state.course.totalKm} color={C.accent} height={3} /></View>
+      {finished ? null : (
+        <View style={styles.simRow}>
+          <Pressy onPress={simulateRest} accessibilityLabel="Simular o resto da corrida com as ordens atuais" style={styles.simBtn}>
+            <Text style={styles.simText}>Simular o resto ›</Text>
+          </Pressy>
+        </View>
+      )}
 
       <Profile course={state.course} km={state.km} groups={gs} myGroupIndex={myIdx} />
 
@@ -270,8 +270,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SP.lg, paddingBottom: SP.xs, gap: SP.md },
   race: { fontSize: 14, color: C.muted },
   km: { fontFamily: F.display, fontSize: 28, lineHeight: 30, color: C.text },
-  kmRow: { flexDirection: 'row', alignItems: 'center', gap: SP.md },
-  simBtn: { minHeight: 36, paddingHorizontal: SP.md, borderRadius: R.sm, borderWidth: 1, borderColor: C.line, justifyContent: 'center' },
+  simRow: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: SP.lg },
+  simBtn: { minHeight: 32, paddingHorizontal: SP.sm, justifyContent: 'center' },
   simText: { fontSize: 13, color: C.muted, fontWeight: '600' },
   kmTotal: { fontFamily: F.semi, fontSize: 16, color: C.muted },
   progress: { paddingHorizontal: SP.lg, paddingBottom: SP.xs },
