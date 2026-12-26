@@ -18,9 +18,9 @@ test('janela de verão de 1 a 15 de agosto', () => {
   expect(windowAt('2026-03-21')).toBeNull();
 });
 
-test('as 21 datas das provas estão por ordem e dentro de 2026', () => {
+test('as 22 datas das provas (21 clássicas e a volta) estão por ordem e dentro de 2026', () => {
   const dates = Object.values(RACE_DATES);
-  expect(dates).toHaveLength(21);
+  expect(dates).toHaveLength(22);
   expect(RACE_DATES['il-lombardia']).toBe('2026-10-10');
   expect(RACE_DATES['gp-quebec']).toBe('2026-09-11');
   expect(RACE_DATES['gp-montreal']).toBe('2026-09-13');

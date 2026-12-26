@@ -1,23 +1,23 @@
 import { startGame, startSeason, finishRace, standings } from '../src/game';
 import { dashboardModel, resultModel, seasonEndModel } from '../src/ui/viewmodel';
-import { playRace } from './helpers/playRace';
+import { playRace, playEntry } from './helpers/playRace';
 import { COURSES2026 } from '../src/courses2026';
 
-const idx = (id) => COURSES2026.findIndex((c) => c.id === id);
+const idx = (id) => startGame(1).calendar.findIndex((c) => c.courseId === id);
 
 let g0;
 let g2;
 let g8;
 beforeAll(() => {
   g0 = startSeason(startGame(1), 'normal');
-  g2 = [0, 1].reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
-  g8 = Array.from({ length: COURSES2026.length }, (_, i) => i).reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
+  g2 = [0, 1].reduce((g, i) => playEntry(g, i), g0);
+  g8 = Array.from({ length: g0.calendar.length }, (_, i) => i).reduce((g, i) => playEntry(g, i), g0);
 });
 
 test('dashboardModel mostra a próxima prova, a minha posição e a tabela', () => {
   const m = dashboardModel(g2);
   expect(m.season).toBe(1);
-  expect(m.nextRace).toMatchObject({ id: 'strade-bianche', index: 2, total: COURSES2026.length });
+  expect(m.nextRace).toMatchObject({ id: 'strade-bianche', index: 2, total: COURSES2026.length + 1 });
   expect(m.nextRace.course.segments.length).toBeGreaterThan(5);
   expect(m.teamTable.length).toBeLessThanOrEqual(6);
   expect(m.teamTable.some((t) => t.mine)).toBe(true);
@@ -63,7 +63,7 @@ describe('briefingModel', () => {
     const m = briefingModel(g0, idx('paris-roubaix'));
     expect(m.name).toBe('Paris-Roubaix');
     expect(m.index).toBe(idx('paris-roubaix'));
-    expect(m.total).toBe(COURSES2026.length);
+    expect(m.total).toBe(COURSES2026.length + 1);
     expect(m.facts.paveKm).toBeGreaterThan(40);
     expect(m.facts.paveSectors).toBeGreaterThanOrEqual(20);
     expect(m.moments.length).toBeGreaterThanOrEqual(2);
@@ -86,7 +86,7 @@ describe('briefingModel', () => {
   });
 
   test('o momento "faltam 30 km" aparece sempre', () => {
-    for (let i = 0; i < COURSES2026.length; i++) {
+    for (let i = 0; i < g0.calendar.length; i++) {
       const m = briefingModel(g0, i);
       expect(m.moments.some((x) => /30 km/.test(x.text))).toBe(true);
     }
@@ -172,7 +172,7 @@ describe('plantel, evolução e reformas', () => {
     j.foco = 'montanha';
     j.potencial.montanha = j.attrs.montanha + 10;
     let gg = finishRace(g, 0, state);
-    gg = finishRace(gg, 1, playRace(gg, 1));
+    gg = playEntry(gg, 1);
     const t0 = gg.riders.find((r) => r.teamId === 'T0').id;
     const t1 = gg.riders.find((r) => r.teamId === 'T1').id;
     gg.calendar[0].result.progress.injuries = [{ riderId: t0, races: 2 }, { riderId: t1, races: 1 }];
@@ -309,7 +309,7 @@ describe('menu e objetivos nos ecrãs', () => {
 
   test('calendarModel: todas as provas, estado, vencedor e o teu melhor', () => {
     const m = vm.calendarModel(g2);
-    expect(m).toHaveLength(COURSES2026.length);
+    expect(m).toHaveLength(COURSES2026.length + 1);
     expect(m[0]).toMatchObject({ index: 0, done: true, next: false });
     expect(typeof m[0].winner).toBe('string');
     expect(m[0].myBest === null || m[0].myBest >= 1).toBe(true);

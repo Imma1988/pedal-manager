@@ -15,7 +15,7 @@ export default function CalendarScreen({ model, season, onBack }) {
           <View style={{ flex: 1 }}>
             <Text style={[styles.name, c.next && { color: C.accent }]} numberOfLines={1}>{c.name}</Text>
             <Text style={[styles.sub, NUM]}>
-              {c.dateLabel} · {c.km} km · {c.done ? `Vencedor: ${c.winner ?? '—'}` : c.next ? 'Próxima prova' : 'Por correr'}
+              {c.dateLabel} · {c.km} km{c.stageNote ? ` · ${c.stageNote}` : ''} · {c.done ? `Vencedor: ${c.winner ?? '—'}` : c.next ? 'Próxima prova' : 'Por correr'}
             </Text>
           </View>
           {c.done ? <Text style={[styles.best, NUM]}>{c.myBest ? `${c.myBest}.º` : '—'}</Text> : null}

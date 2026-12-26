@@ -2,7 +2,7 @@ import { startGame, startSeason, finishRace, newSeason, acceptOffer } from '../s
 import { teamStrength, payroll } from '../src/finance';
 import { activeSquad, squadProblems, renewAll, buyRider, sellRider, topAttr } from '../src/market';
 import { marketModel } from '../src/ui/viewmodel';
-import { playRace } from './helpers/playRace';
+import { playRace, playEntry } from './helpers/playRace';
 
 // Comprador automático simples para a UAE: renova, compra até 3 ciclistas por época que melhorem o 7.º melhor, vende o pior se o plantel > 22.
 function jogadorAuto(g) {
@@ -31,7 +31,7 @@ test('10 épocas com mercado: plantéis válidos, pelotão estável e a UAE gast
   const inicial = forcas(g);
   const hist = [];
   for (let e = 0; e < 10; e++) {
-    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
     g = newSeason(g);
     if (g.finance.dismissed) g = acceptOffer(g, g.finance.offers[0].teamId);
     g = jogadorAuto(g);

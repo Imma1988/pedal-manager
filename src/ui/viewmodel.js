@@ -1,4 +1,4 @@
-import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, raceField, POINTS } from '../game';
+import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, raceField, courseOf, stageIndexOf, POINTS } from '../game';
 import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf, budgetForRank, startReserveForRank, objectiveOptions } from '../finance';
 import { OFFERS, acceptChance, chanceLabel, FREE_TEAM, SQUAD_MIN, SQUAD_MAX, SUMMER_MOVES, summerOpen, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
@@ -8,10 +8,21 @@ import { isAvailable } from '../lineup';
 
 const ATTR_LABEL = { montanha: 'montanha', contrarrelogio: 'contrarrelógio', sprint: 'sprint', classicas: 'clássicas', resistencia: 'resistência', descida: 'descida' };
 import { courseById } from '../courses2026';
+import { stageRaceById, generalClassification, STAGE_POINTS } from '../stageRaces';
 import { daysBetween } from '../calendar';
 import { keyMoments, momentInfo } from '../course';
 
 // Modelos de vista: funções puras que preparam os dados de cada ecrã (testáveis em Node, sem React).
+
+// Prova do calendário: percurso (numa volta, o da etapa atual), nome e km totais (numa volta, a soma das etapas).
+function entryInfo(game, index) {
+  const entry = game.calendar[index];
+  if (!entry.stages) { const course = courseById(entry.courseId); return { entry, course, name: course.name, km: course.totalKm, stage: null }; }
+  const race = stageRaceById(entry.courseId);
+  const si = stageIndexOf(entry);
+  const stages = race.stages.map((c, i) => ({ index: i, name: c.name.replace(/^[^:]*: /, ''), km: c.totalKm, kind: c.stageKind, ttt: !!c.ttt, done: entry.stages[i].done, date: dateLabel(entry.stages[i].date) }));
+  return { entry, course: race.stages[si], name: race.name, km: Math.round(race.stages.reduce((sum, c) => sum + c.totalKm, 0)), stage: { index: si, count: race.stages.length, stages } };
+}
 
 const teamName = (game) => Object.fromEntries(game.teams.map((t) => [t.id, t.name]));
 
@@ -28,6 +39,8 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 export const monthOf = (iso) => MONTHS[+iso.slice(5, 7) - 1];
 export const dateLabel = (iso) => `${+iso.slice(8, 10)} ${monthOf(iso).slice(0, 3)} ${iso.slice(0, 4)}`;
 
+const raceDay = (game, race) => (race.stage ? game.calendar[race.index].stages[race.stage.index].date : game.calendar[race.index].date);
+
 export function dashboardModel(game) {
   const st = standings(game);
   const race = currentRace(game);
@@ -37,7 +50,7 @@ export function dashboardModel(game) {
   return {
     season: game.season,
     today: dateLabel(game.date),
-    nextRace: race ? { id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length, date: dateLabel(game.calendar[race.index].date), daysTo: Math.max(0, daysBetween(game.date, game.calendar[race.index].date)) } : null,
+    nextRace: race ? { stage: race.stage ? { index: race.stage.index, count: race.stage.count } : null, id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length, date: dateLabel(raceDay(game, race)), daysTo: Math.max(0, daysBetween(game.date, raceDay(game, race))) } : null,
     report: game.report && game.calendar.every((c) => !c.done) ? seasonReport(game, names) : null,
     finance: financeBrief(game, mineIdx + 1),
     marketReport: game.marketReport ?? null,
@@ -49,8 +62,7 @@ export function dashboardModel(game) {
 }
 
 export function resultModel(game, index) {
-  const entry = game.calendar[index];
-  const course = courseById(entry.courseId);
+  const { entry, name: raceName, km } = entryInfo(game, index);
   const names = teamName(game);
   const riders = new Map(allRiders(game).map((r) => [r.id, r]));
   const pointsOf = (pos) => POINTS[pos - 1] ?? 0;
@@ -64,8 +76,9 @@ export function resultModel(game, index) {
   }));
   const winner = entry.result.positions[0].timeSec;
   return {
-    raceName: course.name,
-    km: course.totalKm,
+    raceName,
+    km,
+    isTour: !!entry.stages,
     winnerTimeSec: winner,
     top10: rows.slice(0, 10),
     mine: rows.filter((r) => r.mine).map((r) => ({ position: r.position, name: r.name, points: r.points, gapSec: r.timeSec - winner })),
@@ -117,16 +130,19 @@ function dataNoteOf(course) {
 // Resumo antes da corrida: números do percurso, momentos-chave e favoritos rivais.
 // Favoritos: os líderes que cada equipa rival convocaria para esta prova (melhor pontuação para a prova).
 export function briefingModel(game, index) {
-  const course = courseById(game.calendar[index].courseId);
+  const { course, name: raceName, stage } = entryInfo(game, index);
   const climbs = course.segments.filter((s) => s.type === 'subida').length;
   const paves = course.segments.filter((s) => s.type === 'pave');
   const paveKm = paves.reduce((sum, s) => sum + s.km, 0);
   const names = teamName(game);
+  const inTour = !!(stage && game.calendar[index].lineups);
+  const field = inTour ? raceField(game, index, undefined, stage.index) : null;
   const favourites = game.teams
     .filter((t) => t.id !== game.playerTeamId)
     .map((t) => {
       const pool = game.riders.filter((r) => r.teamId === t.id);
-      const leader = pool.find((r) => r.id === suggestLineup(pool, course).leaderId);
+      // Volta em curso: o líder vem da convocatória já fixada (sem os que abandonaram).
+      const leader = inTour ? field.riders.find((r) => r.teamId === t.id && r.role === 'lider') : pool.find((r) => r.id === suggestLineup(pool, course).leaderId);
       return { name: leader.name, teamName: names[t.id], score: raceScore(leader, course) };
     })
     .sort((a, b) => b.score - a.score)
@@ -134,9 +150,10 @@ export function briefingModel(game, index) {
     .map(({ name, teamName: tn }) => ({ name, teamName: tn }));
   const moments = keyMoments(course).map((km) => ({ km, text: momentInfo(course, km) }));
   return {
-    name: course.name,
+    name: stage ? `${raceName}, etapa ${stage.index + 1} de ${stage.count}` : course.name,
+    stageRace: stage,
     km: course.totalKm,
-    dateLabel: dateLabel(game.calendar[index].date),
+    dateLabel: dateLabel(stage ? game.calendar[index].stages[stage.index].date : game.calendar[index].date),
     dataNote: dataNoteOf(course),
     index,
     total: game.calendar.length,
@@ -150,7 +167,7 @@ export function briefingModel(game, index) {
 // Convocatória: o plantel do jogador agrupado por especialidade, com a escolha atual.
 // `selection` = { riderIds: string[], leaderId: string | null }.
 export function lineupModel(game, index, selection) {
-  const course = courseById(game.calendar[index].courseId);
+  const { course, name: raceName } = entryInfo(game, index);
   const chosen = new Set(selection.riderIds);
   const pool = game.riders.filter((r) => r.teamId === game.playerTeamId);
   const groups = TYPES.map((type) => ({
@@ -162,7 +179,7 @@ export function lineupModel(game, index, selection) {
       .map((r) => ({ id: r.id, name: r.name, born: r.born, nat: r.nat, forma: r.forma, fadiga: r.fadiga, selected: chosen.has(r.id), leader: selection.leaderId === r.id, injured: r.lesao ?? 0, selectable: isAvailable(r) })),
   })).filter((g) => g.riders.length > 0);
   return {
-    raceName: course.name,
+    raceName,
     index,
     size: LINEUP_SIZE,
     chosen: chosen.size,
@@ -341,11 +358,11 @@ export function calendarModel(game) {
   const riders = new Map(allRiders(game).map((r) => [r.id, r]));
   const next = game.calendar.findIndex((c) => !c.done);
   return game.calendar.map((c, index) => {
-    const course = courseById(c.courseId);
+    const { course, name, km, stage } = entryInfo(game, index);
     const pos = c.done ? c.result.positions : [];
     const win = pos.find((p) => p.position === 1);
     const mine = pos.filter((p) => p.teamId === game.playerTeamId).map((p) => p.position);
-    return { index, date: c.date, dateLabel: dateLabel(c.date), month: `${monthOf(c.date)} ${c.date.slice(0, 4)}`, fonte: course.fonte, name: course.name, km: course.totalKm, done: c.done, next: index === next, winner: win ? riders.get(win.riderId)?.name ?? null : null, myBest: mine.length ? Math.min(...mine) : null };
+    return { index, date: c.date, dateLabel: dateLabel(c.date), month: `${monthOf(c.date)} ${c.date.slice(0, 4)}`, fonte: course.fonte, name, km, stageNote: stage ? `${c.stages.filter((x) => x.done).length} de ${stage.count} etapas` : null, done: c.done, next: index === next, winner: win ? riders.get(win.riderId)?.name ?? null : null, myBest: mine.length ? Math.min(...mine) : null };
   });
 }
 
@@ -387,13 +404,13 @@ export function financeModel(game) {
 // Lista de partida: as equipas e os 7 ciclistas de cada uma (papel e nível). As rivais já têm a convocatória provável;
 // a tua mostra a sugestão até escolheres.
 export function startListModel(game, index) {
-  const course = courseById(game.calendar[index].courseId);
-  const { teams, riders } = raceField(game, index);
+  const { course, name: raceName, stage } = entryInfo(game, index);
+  const { teams, riders } = raceField(game, index, undefined, stage ? stage.index : 0);
   const byId = new Map(riders.map((r) => [r.id, r]));
   const ROLE = { lider: 'Líder', sprinter: 'Sprinter', gregario: 'Gregário' };
   const ranks = strengthRanks(game.teams, game.riders);
   return {
-    name: course.name,
+    name: stage ? raceName : course.name,
     teams: teams
       .map((t) => ({
         id: t.id,
@@ -403,5 +420,35 @@ export function startListModel(game, index) {
         riders: t.riderIds.map((id) => byId.get(id)).map((r) => ({ id: r.id, name: r.name, roleLabel: ROLE[r.role], role: r.role, typeLabel: SPECIALTY[r.type], ovr: topAttr(r) })),
       }))
       .sort((a, b) => (b.mine - a.mine) || a.rank - b.rank),
+  };
+}
+
+// Resultado de uma etapa da volta e a geral nesse momento (top 10 e a tua melhor posição, com diferenças ao líder).
+export function stageResultModel(game, index, stageIdx) {
+  const { entry, name, stage } = entryInfo(game, index);
+  const st = entry.stages[stageIdx];
+  const names = teamName(game);
+  const riders = new Map(allRiders(game).map((r) => [r.id, r]));
+  const rows = (positions, pointsOf = () => 0) => {
+    const lead = positions[0]?.timeSec ?? 0;
+    return positions.map((p) => ({ position: p.position, name: riders.get(p.riderId).name, teamName: names[p.teamId], gapSec: p.timeSec - lead, timeSec: p.timeSec, points: pointsOf(p.position), mine: p.teamId === game.playerTeamId }));
+  };
+  const done = entry.stages.slice(0, stageIdx + 1).filter((x) => x.done).map((x) => x.result.positions);
+  const gc = rows(generalClassification(done, entry.out));
+  const stageRows = rows(st.result.positions, (pos) => STAGE_POINTS[pos - 1] ?? 0);
+  const best = (list) => list.find((r) => r.mine) ?? null;
+  return {
+    raceName: name,
+    stageNo: stageIdx + 1,
+    stageCount: stage.count,
+    stageName: stage.stages[stageIdx].name,
+    ttt: stage.stages[stageIdx].ttt,
+    isLast: stageIdx === stage.count - 1,
+    top10: stageRows.slice(0, 10),
+    myStage: best(stageRows),
+    general: gc.slice(0, 10),
+    myGeneral: best(gc),
+    prize: st.result.prize,
+    injured: (st.result.injuries ?? []).map((id) => riders.get(id)).filter((r) => r && r.teamId === game.playerTeamId).map((r) => r.name),
   };
 }

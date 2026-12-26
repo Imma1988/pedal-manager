@@ -2,7 +2,7 @@ import { COURSES2026 } from '../src/courses2026';
 import { RACE_DATES, daysBetween } from '../src/calendar';
 import { renewAll } from '../src/market';
 import { startGame, startSeason, availableBudget, acceptOffer, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, playerSuggestion, POINTS, FATIGUE } from '../src/game';
-import { playRace } from './helpers/playRace';
+import { playRace, playEntry } from './helpers/playRace';
 
 const begin = (seed) => startSeason(startGame(seed), 'normal');
 const media = (g) => g.riders.reduce((a, r) => a + r.fadiga, 0) / g.riders.length;
@@ -11,9 +11,9 @@ test('startGame é determinista e serializável', () => {
   const a = startGame(5);
   expect(startGame(5)).toEqual(a);
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
-  expect(a.calendar).toHaveLength(COURSES2026.length);
+  expect(a.calendar).toHaveLength(COURSES2026.length + 1);
   expect(a.calendar[0].courseId).toBe('cadel-evans-great-ocean-road');
-  expect(a.version).toBe(7);
+  expect(a.version).toBe(8);
   expect(a.riders).toHaveLength(200);
   expect(a.teams[0].name).toBe('UAE Team Emirates');
   for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
@@ -58,7 +58,7 @@ test('quem não corre recupera: 14 dias de intervalo baixam a fadiga para metade
   g.date = '2026-01-18'; // 14 dias antes da 1.ª prova (1 fev)
   const fora = g.riders.find((r) => r.teamId === 'T0' && !playerSuggestion(g, 0).riderIds.includes(r.id));
   fora.fadiga = 40;
-  const g2 = finishRace(g, 0, playRace(g, 0));
+  const g2 = playEntry(g, 0);
   expect(g2.riders.find((r) => r.id === fora.id).fadiga).toBe(20);
 });
 
@@ -103,7 +103,7 @@ test('finishRace repetido para a mesma prova é ignorado', () => {
 
 test('a fadiga sobe para todos (rivais incluídos) e fica limitada', () => {
   const g = begin(3);
-  const g2 = finishRace(g, 0, playRace(g, 0));
+  const g2 = playEntry(g, 0);
   const rivais = g2.riders.filter((r) => r.teamId !== 'T0');
   expect(rivais.some((r) => r.fadiga > 0)).toBe(true);
   expect(media(g2)).toBeGreaterThan(0);
@@ -116,8 +116,8 @@ test('a fadiga sobe para todos (rivais incluídos) e fica limitada', () => {
 test('depois de todas as corridas seguidas ninguém fica inutilizável e a época acaba', () => {
   let g = begin(4);
   let piorMedia = 0;
-  for (let i = 0; i < COURSES2026.length; i++) {
-    g = finishRace(g, i, playRace(g, i));
+  for (let i = 0; i < g.calendar.length; i++) {
+    g = playEntry(g, i);
     piorMedia = Math.max(piorMedia, media(g));
     for (const r of g.riders) expect(r.fadiga).toBeLessThanOrEqual(FATIGUE.max);
   }
@@ -157,7 +157,7 @@ describe('treino, lesões e reforma no jogo', () => {
   const { allRiders } = require('../src/game');
   test('startGame v6 traz os campos de progressão', () => {
     const g = startGame(1);
-    expect(g.version).toBe(7);
+    expect(g.version).toBe(8);
     expect(g.retired).toEqual([]);
     for (const r of g.riders) {
       expect(r).toMatchObject({ foco: 'auto', lesao: 0 });
@@ -189,7 +189,7 @@ describe('treino, lesões e reforma no jogo', () => {
     const antes = jovem.attrs.montanha;
     const gains = [];
     for (let i = 0; i < 4; i++) {
-      g = finishRace(g, i, playRace(g, i));
+      g = playEntry(g, i);
       gains.push(...g.calendar[i].result.progress.gains.filter((x) => x.riderId === jovem.id));
     }
     expect(g.riders.find((r) => r.id === jovem.id).attrs.montanha).toBeGreaterThanOrEqual(antes);
@@ -211,7 +211,7 @@ describe('treino, lesões e reforma no jogo', () => {
   });
   test('depois de reformas a classificação e os resultados antigos continuam a resolver nomes', () => {
     let g = begin(5);
-    g = finishRace(g, 0, playRace(g, 0));
+    g = playEntry(g, 0);
     g = newSeason({ ...g, season: 12, calendar: g.calendar });
     expect(() => standings(g)).not.toThrow();
   });
@@ -228,7 +228,7 @@ describe('finanças no jogo', () => {
   test('startGame traz as finanças iniciais da UAE', () => {
     const f = startGame(1).finance;
     expect(f).toMatchObject({ budget: 24, reserve: 3, level: 'normal', reputation: 70, preseason: true, dismissed: false, offers: [] });
-    expect(f.objectives.map((o) => [o.id, o.n])).toEqual([['top', 2], ['wins', 5]]);
+    expect(f.objectives.map((o) => [o.id, o.n])).toEqual([['top', 2], ['wins', 6]]);
   });
   test('finishRace antes da pré-época devolve o mesmo jogo', () => {
     const g = startGame(1);
@@ -272,7 +272,7 @@ describe('finanças no jogo', () => {
     const f = (level) => {
       const g = startSeason(startGame(3), level);
       g.riders.forEach((r) => { r.fadiga = 40; });
-      const g2 = finishRace(g, 0, playRace(g, 0));
+      const g2 = playEntry(g, 0);
       const m = (t) => g2.riders.filter((r) => t === (r.teamId === 'T0')).reduce((s, r) => s + r.fadiga, 0);
       return { mine: m(true), others: m(false) };
     };
@@ -288,7 +288,7 @@ describe('finanças no jogo', () => {
       g.finance.wins = wins;
       return newSeason(g);
     };
-    const dois = cenario(5);
+    const dois = cenario(6);
     expect(dois.finance.lastSeason.count).toBe(2);
     expect(dois.finance.reputation).toBe(80);
     expect(dois.finance.budget).toBeCloseTo(27.6, 2);
@@ -334,7 +334,7 @@ describe('calendário anual (datas)', () => {
 
   test('a nova época passa para 2027 e as provas mudam de ano', () => {
     let g = begin(1);
-    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
     g = newSeason(g);
     expect(g.date).toBe('2027-01-01');
     for (const c of g.calendar) expect(c.date.startsWith('2027-')).toBe(true);
@@ -343,7 +343,7 @@ describe('calendário anual (datas)', () => {
   test('depois do despedimento a pré-época do ano seguinte mantém propostas e data', () => {
     let g = begin(1);
     g = { ...g, finance: { ...g.finance, reputation: 5 } };
-    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
     g = newSeason(g);
     expect(g.date).toBe('2027-01-01');
     if (g.finance.dismissed) expect(g.finance.offers.length).toBeGreaterThan(0);
@@ -352,7 +352,7 @@ describe('calendário anual (datas)', () => {
 
 test('depois de uma prova a data avança e a moral/forma dos que correram mudam', () => {
   const g = begin(1);
-  const g2 = finishRace(g, 0, playRace(g, 0));
+  const g2 = playEntry(g, 0);
   expect(g2.date).toBe(g.calendar[0].date);
   const mudaram = g2.riders.filter((r) => r.moral !== 50 || r.forma !== 70);
   expect(mudaram.length).toBeGreaterThan(100);
@@ -367,12 +367,12 @@ test('depois de uma prova a data avança e a moral/forma dos que correram mudam'
 test('semana colada (25 mar–5 abr, 5 provas em 12 dias): há sempre uma sugestão com 7 elegíveis ou o aviso, sem lançar', () => {
   let g = begin(2);
   const ini = g.calendar.findIndex((c) => c.courseId === 'tour-of-bruges');
-  for (let i = 0; i < ini; i++) g = finishRace(g, i, playRace(g, i));
+  for (let i = 0; i < ini; i++) g = playEntry(g, i);
   for (let i = ini; i < ini + 5; i++) {
     const sug = playerSuggestion(g, i);
     expect(sug.riderIds).toHaveLength(7);
     expect(sug.riderIds.every((id) => g.riders.find((r) => r.id === id).lesao === 0)).toBe(true);
-    g = finishRace(g, i, playRace(g, i));
+    g = playEntry(g, i);
   }
   expect(g.calendar[ini + 4].courseId).toBe('ronde-van-vlaanderen');
   expect(g.date).toBe('2026-04-05');

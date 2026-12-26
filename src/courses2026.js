@@ -86,15 +86,15 @@ const PACE = {
   'san-sebastian': 1.35, 'cyclassics-hamburg': 1.2, 'bretagne-classic': 1.3, 'gp-quebec': 1.3, 'gp-montreal': 1.38,
 };
 
-function make({ id, name, officialKm, source, filler, finalKm, features, moments, landmarks, fonte, estimatedFields = [] }) {
+export function make({ id, name, officialKm, source, filler, finalKm, features, moments, landmarks, fonte, estimatedFields = [], pace, extra = {} }) {
   const segments = fromFeatures({ officialKm, filler, finalKm, features });
   // `fonte`: 'oficial' (organizador/UCI) ou 'secundária'; `estimatedFields`: elementos cujo comprimento, declive ou posição não existem em nenhuma fonte lida.
-  return buildCourse(name, segments, { id, officialKm, pace: PACE[id], source, estimate: true, fonte, estimatedFields, moments, landmarks });
+  return buildCourse(name, segments, { id, officialKm, pace: pace ?? PACE[id], source, estimate: true, fonte, estimatedFields, moments, landmarks, ...extra });
 }
 
-const P = (start, len) => ({ type: 'pave', start, len });
-const S = (name, start, len, gradient) => ({ type: 'subida', name, start, len, gradient });
-const Sf = (name, end, len, gradient) => ({ type: 'subida', name, end, len, gradient });
+export const P = (start, len) => ({ type: 'pave', start, len });
+export const S = (name, start, len, gradient) => ({ type: 'subida', name, start, len, gradient });
+export const Sf = (name, end, len, gradient) => ({ type: 'subida', name, end, len, gradient });
 
 const stradeBianche = make({
   id: 'strade-bianche',

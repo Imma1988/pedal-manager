@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useFonts, BarlowCondensed_600SemiBold, BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed';
 import RaceScreen from './src/ui/RaceScreen';
 import HomeScreen from './src/ui/HomeScreen';
+import StageResultScreen from './src/ui/StageResultScreen';
 import StartListScreen from './src/ui/StartListScreen';
 import TeamSelectScreen from './src/ui/TeamSelectScreen';
 import BriefingScreen from './src/ui/BriefingScreen';
@@ -20,11 +21,11 @@ import { sellRider, negotiateBuy, negotiateRenew } from './src/market';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
-import { startGame, startSeason, acceptOffer, finishRace, newSeason, isSeasonOver, currentRace, closeSummer } from './src/game';
-import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, teamChoiceModel, startListModel, offersModel, marketModel, calendarModel, standingsModel, financeModel } from './src/ui/viewmodel';
+import { startGame, startSeason, acceptOffer, finishRace, finishStage, stageIndexOf, newSeason, isSeasonOver, currentRace, closeSummer } from './src/game';
+import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, teamChoiceModel, startListModel, stageResultModel, offersModel, marketModel, calendarModel, standingsModel, financeModel } from './src/ui/viewmodel';
 import { saveGame, listSaves, clearGame, newSlotId } from './src/ui/storage';
 import SavesScreen from './src/ui/SavesScreen';
-import { createSession, simulateRace } from './src/ui/session';
+import { createSession, simulateRace, simulateStage, simulateTour } from './src/ui/session';
 import { raceField, raceSeed } from './src/game';
 import { courseById } from './src/courses2026';
 
@@ -167,7 +168,21 @@ export default function App() {
   } else if (screen.name === 'plantel') {
     body = <PlantelScreen model={rosterModel(game)} onFocus={(id, f) => persist(setFocus(game, id, f))} onAllAuto={() => persist(allAuto(game))} onBack={() => (screen.from ? setScreen({ name: 'menu', from: screen.from }) : setScreen({ name: 'dashboard' }))} />;
   } else if (screen.name === 'briefing') {
-    body = <BriefingScreen model={briefingModel(game, screen.index)} onStart={() => setScreen({ name: 'lineup', index: screen.index, selection: initialSelection(game, screen.index) })} onBack={() => setScreen({ name: 'dashboard' })} onStartList={() => setScreen({ name: 'startList', index: screen.index })} />;
+    const entry = game.calendar[screen.index];
+    // Simula (com as ordens por omissão) a etapa atual ou o resto da volta; "A simular…" aparece antes de o motor ocupar o fio.
+    const simular = (tour) => {
+      setSimulating(true);
+      setTimeout(async () => {
+        const base = closeSummer(game);
+        const si = stageIndexOf(entry);
+        const g = tour ? simulateTour(base, screen.index) : simulateStage(base, screen.index);
+        await persist(g);
+        setSimulating(false);
+        setScreen(tour ? { name: 'result', index: screen.index } : { name: 'stageResult', index: screen.index, stage: si });
+      }, 50);
+    };
+    const stageNext = entry.stages ? stageIndexOf(entry) : 0;
+    body = <BriefingScreen model={briefingModel(game, screen.index)} busy={simulating} onSimStage={() => simular(false)} onSimTour={() => simular(true)} onStart={() => (stageNext > 0 ? (() => { const fechado = closeSummer(game); if (fechado !== game) persist(fechado); setScreen({ name: 'race', index: screen.index, lineup: undefined, stage: stageNext }); })() : setScreen({ name: 'lineup', index: screen.index, selection: initialSelection(game, screen.index) }))} onBack={() => setScreen({ name: 'dashboard' })} onStartList={() => setScreen({ name: 'startList', index: screen.index })} />;
   } else if (screen.name === 'startList') {
     body = <StartListScreen model={startListModel(game, screen.index)} onBack={() => setScreen({ name: 'briefing', index: screen.index })} />;
   } else if (screen.name === 'lineup') {
@@ -185,31 +200,37 @@ export default function App() {
           // Dá um instante ao ecrã para mostrar "A simular…" antes de o motor ocupar o fio.
           setTimeout(async () => {
             const base = closeSummer(game);
-            const sess = createSession({ seed: raceSeed(base, screen.index), course: courseById(base.calendar[screen.index].courseId), field: raceField(base, screen.index, screen.selection), playerTeamId: base.playerTeamId });
-            const g = finishRace(base, screen.index, simulateRace(sess));
+            const tour = !!base.calendar[screen.index].stages;
+            const sess = tour ? null : createSession({ seed: raceSeed(base, screen.index), course: courseById(base.calendar[screen.index].courseId), field: raceField(base, screen.index, screen.selection), playerTeamId: base.playerTeamId });
+            const g = tour ? simulateStage(base, screen.index, screen.selection) : finishRace(base, screen.index, simulateRace(sess));
             await persist(g);
             setSimulating(false);
-            setScreen({ name: 'result', index: screen.index });
+            setScreen(tour ? { name: 'stageResult', index: screen.index, stage: 0 } : { name: 'result', index: screen.index });
           }, 50);
         }}
-        onStart={() => { const fechado = closeSummer(game); if (fechado !== game) persist(fechado); setScreen({ name: 'race', index: screen.index, lineup: screen.selection }); }}
+        onStart={() => { const fechado = closeSummer(game); if (fechado !== game) persist(fechado); setScreen({ name: 'race', index: screen.index, lineup: screen.selection, stage: 0 }); }}
         onBack={() => setScreen({ name: 'briefing', index: screen.index })}
       />
     );
   } else if (screen.name === 'race') {
     body = (
       <RaceScreen
-        key={`${game.season}-${screen.index}`}
+        key={`${game.season}-${screen.index}-${screen.stage ?? 0}`}
         game={game}
         raceIndex={screen.index}
         lineup={screen.lineup}
         onFinish={async (raceState) => {
-          const g = finishRace(game, screen.index, raceState);
+          const tour = !!game.calendar[screen.index].stages;
+          const si = stageIndexOf(game.calendar[screen.index]);
+          const g = tour ? finishStage(game, screen.index, raceState) : finishRace(game, screen.index, raceState);
           await persist(g);
-          setScreen({ name: 'result', index: screen.index });
+          setScreen(tour ? { name: 'stageResult', index: screen.index, stage: si } : { name: 'result', index: screen.index });
         }}
       />
     );
+  } else if (screen.name === 'stageResult') {
+    const m = stageResultModel(game, screen.index, screen.stage);
+    body = <StageResultScreen model={m} saveFailed={saveFailed} onNext={() => setScreen(m.isLast ? { name: 'result', index: screen.index } : { name: 'briefing', index: screen.index })} />;
   } else if (screen.name === 'result') {
     body = <ResultScreen model={resultModel(game, screen.index)} saveFailed={saveFailed} last={isSeasonOver(game)} onContinue={() => toDashboard(game)} />;
   } else {

@@ -33,7 +33,7 @@ test('força e ranking das equipas', () => {
   expect(teamStrength(of('T0'))).toBeGreaterThan(teamStrength(of('T8')));
 });
 // O calendário tem 21 provas: prémios escalam com 8/N e as contagens dos objetivos com N/8.
-const K = COURSES2026.length / 8;
+const K = (COURSES2026.length + 1) / 8;
 const sc = (n) => Math.max(1, Math.round(n * K));
 test('orçamento e prémios', () => {
   expect(budgetForRank(1)).toBe(24);

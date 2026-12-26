@@ -24,11 +24,11 @@ function Row({ label, options, value, onChange }) {
   );
 }
 
-export default function OrderBar({ player, onPlayer, highlight }) {
+export default function OrderBar({ player, onPlayer, highlight, teamOnly }) {
   return (
     <View style={[styles.bar, highlight && styles.barHot]}>
-      <Row label="Líder" value={player.leader} onChange={(v) => onPlayer({ leader: v })} options={[['seguir', 'Seguir'], ['atacar', 'Atacar'], ['esperar_sprint', 'Esperar sprint']]} />
-      <Row label="Gregários" value={player.gregarios} onChange={(v) => onPlayer({ gregarios: v })} options={[['controlar', 'Controlar'], ['proteger', 'Proteger'], ['fuga', 'Fuga'], ['poupar', 'Poupar']]} />
+      {teamOnly ? null : <Row label="Líder" value={player.leader} onChange={(v) => onPlayer({ leader: v })} options={[['seguir', 'Seguir'], ['atacar', 'Atacar'], ['esperar_sprint', 'Esperar sprint']]} />}
+      {teamOnly ? null : <Row label="Gregários" value={player.gregarios} onChange={(v) => onPlayer({ gregarios: v })} options={[['controlar', 'Controlar'], ['proteger', 'Proteger'], ['fuga', 'Fuga'], ['poupar', 'Poupar']]} />}
       <Row label="Esforço" value={player.effort} onChange={(v) => onPlayer({ effort: v })} options={[['baixa', 'Baixo'], ['normal', 'Normal'], ['alta', 'Alto']]} />
     </View>
   );

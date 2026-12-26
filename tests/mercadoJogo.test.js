@@ -2,19 +2,19 @@ import { startGame, startSeason, newSeason, finishRace, acceptOffer, availableBu
 import { suggestLineup } from '../src/lineup';
 import { courseById } from '../src/courses2026';
 import { activeSquad, squadProblems, renewAll, renewRider, buyRider, sellRider, isExpired } from '../src/market';
-import { playRace } from './helpers/playRace';
+import { playRace, playEntry } from './helpers/playRace';
 
 const mine = (g) => g.riders.filter((r) => r.teamId === g.playerTeamId);
 const toSeason2 = (seed = 4) => {
   let g = startSeason(startGame(seed), 'normal');
-  for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+  for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
   return newSeason(g);
 };
 
 test('jogo novo: contratos 1–3, reserva 0 nas equipas, versão 6', () => {
   const g = startGame(4);
-  expect(GAME_VERSION).toBe(7);
-  expect(g.version).toBe(7);
+  expect(GAME_VERSION).toBe(8);
+  expect(g.version).toBe(8);
   for (const r of g.riders) expect([1, 2, 3]).toContain(r.contractEnd);
   for (const t of g.teams) expect(t.reserve).toBe(0);
 });
@@ -87,7 +87,7 @@ describe('época 2', () => {
 test('10 épocas automáticas: plantéis válidos, reserva ≥ 0, ids únicos, convocatória possível', () => {
   let g = startSeason(startGame(6), 'basico');
   for (let e = 0; e < 10; e++) {
-    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
     g = newSeason(g);
     if (g.finance.dismissed) g = acceptOffer(g, g.finance.offers[0].teamId);
     g = startSeason(renewAll(g), 'basico');

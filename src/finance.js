@@ -1,5 +1,6 @@
 import { ATTRS } from './data/attributes';
 import { COURSES2026 } from './courses2026';
+import { STAGE_RACES } from './stageRaces';
 
 // Regras financeiras do jogo. Puro, sem React. Unidade: "M€" de jogo; TODOS os valores são estimativas.
 export const TRAINING_LEVELS = {
@@ -37,7 +38,8 @@ export const startReserveForRank = (r) => r2(3 + 0.5 * (r - 1));
 
 // Metade dos valores do passo 3: medido no passo 4, os prémios de uma UAE dominante enchiam a reserva sem limite.
 // O calendário tem 21 provas (eram 8): os prémios por prova escalam com 8/N para a reserva ao fim da época ficar como estava calibrada.
-const RACES_SCALE = COURSES2026.length / 8;
+const RACE_COUNT = COURSES2026.length + STAGE_RACES.length; // clássicas e voltas (cada volta conta como uma prova)
+const RACES_SCALE = RACE_COUNT / 8;
 const PRIZES = [1.0, 0.6, 0.4, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.05];
 export const prizeFor = (position) => ((PRIZES[position - 1] ?? 0) / RACES_SCALE);
 
@@ -51,7 +53,7 @@ export const LEVEL_EFFECT = {
 const BASE = { rep: 5, budget: 0.075, failRep: 10 }; // por objetivo cumprido/falhado, no nível normal
 const levelOf = (l) => (OBJECTIVE_LEVELS.includes(l) ? l : 'normal');
 
-const NRACES = COURSES2026.length;
+const NRACES = RACE_COUNT;
 const sc = (n) => Math.max(1, Math.round(n * RACES_SCALE)); // contagens de objetivos escalam com o nº de provas
 const wins = (base) => { const n = sc(base); return { id: 'wins', n, text: `Ganhar pelo menos ${n} ${n === 1 ? 'prova' : 'provas'} (de ${NRACES})` }; };
 const podiumN = sc(1);

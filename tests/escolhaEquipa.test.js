@@ -5,7 +5,7 @@ import { createSession, setPlayer, simulateRace } from '../src/ui/session';
 import { raceField, raceSeed } from '../src/game';
 import { courseById } from '../src/courses2026';
 import { results } from '../src/engine';
-import { playRace } from './helpers/playRace';
+import { playEntry } from './helpers/playRace';
 
 test('startGame(seed, teamId) põe o jogador na equipa escolhida, com o orçamento e objetivos dessa equipa', () => {
   const g = startGame(1, 'T8');
@@ -46,7 +46,7 @@ function startSession(team) {
 
 test('uma época inteira e a seguinte com outra equipa: o jogo corre e a classificação inclui a minha equipa', () => {
   let g = startSession('T5');
-  for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+  for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
   expect(g.calendar.every((c) => c.done)).toBe(true);
   expect(newSeason(g).playerTeamId).toBe('T5');
 }, 300000);

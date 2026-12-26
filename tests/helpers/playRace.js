@@ -1,11 +1,13 @@
-import { createSession, tick, resume } from '../../src/ui/session';
+import { createSession, tick, resume, simulateEntry } from '../../src/ui/session';
 import { isFinished } from '../../src/engine';
-import { courseById } from '../../src/courses2026';
-import { raceField, raceSeed } from '../../src/game';
+import { courseOf, raceField, raceSeed } from '../../src/game';
+
+// Joga a prova `index` (clássica ou volta inteira) e devolve o jogo com a prova fechada.
+export const playEntry = (game, index) => simulateEntry(game, index);
 
 // Corre a prova `index` do calendário do jogo até ao fim (sem ordens do jogador) e devolve o estado final da corrida.
 export function playRace(game, index) {
-  const course = courseById(game.calendar[index].courseId);
+  const course = courseOf(game, index);
   const s = createSession({ seed: raceSeed(game, index), course, field: raceField(game, index), playerTeamId: game.playerTeamId });
   let guard = 0;
   while (!isFinished(s.state)) {

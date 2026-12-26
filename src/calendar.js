@@ -5,6 +5,7 @@ export const RACE_DATES = {
   'cadel-evans-great-ocean-road': '2026-02-01',
   'omloop-het-nieuwsblad': '2026-02-28',
   'strade-bianche': '2026-03-07',
+  'paris-nice': '2026-03-08', // 1.ª etapa; 8 etapas em dias seguidos
   'milano-sanremo': '2026-03-21',
   'tour-of-bruges': '2026-03-25',
   'e3-saxo-classic': '2026-03-27',
@@ -30,6 +31,7 @@ export const RACE_DATES_2027 = {
   'cadel-evans-great-ocean-road': '2027-01-31',
   'omloop-het-nieuwsblad': '2027-02-27',
   'strade-bianche': '2027-03-06',
+  'paris-nice': '2027-03-07',
   'milano-sanremo': '2027-03-20',
   'tour-of-bruges': '2027-03-24',
   'e3-saxo-classic': '2027-03-26',
@@ -78,4 +80,11 @@ export function raceDate(courseId, year) {
   if (diff < -3) diff += 7;
   const t = Date.UTC(+same.slice(0, 4), +same.slice(5, 7) - 1, +same.slice(8, 10)) + diff * 86400000;
   return new Date(t).toISOString().slice(0, 10);
+}
+
+// Datas das etapas de uma volta: dias seguidos a partir da 1.ª etapa.
+export function stageDates(courseId, year, count = 8) {
+  const first = raceDate(courseId, year);
+  const t = Date.UTC(+first.slice(0, 4), +first.slice(5, 7) - 1, +first.slice(8, 10));
+  return Array.from({ length: count }, (_, i) => new Date(t + i * 86400000).toISOString().slice(0, 10));
 }

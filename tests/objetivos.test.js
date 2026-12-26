@@ -8,8 +8,8 @@ const vazio = { positions: [], progress: { gains: [], injuries: [] }, prize: 0 }
 const fim = (g, finance) => ({ ...g, calendar: g.calendar.map((c) => ({ ...c, done: true, result: vazio })), finance: { ...g.finance, ...finance } });
 
 test('versão 7', () => {
-  expect(GAME_VERSION).toBe(7);
-  expect(pre().version).toBe(7);
+  expect(GAME_VERSION).toBe(8);
+  expect(pre().version).toBe(8);
   expect(pre().finance.top5).toBe(0);
 });
 

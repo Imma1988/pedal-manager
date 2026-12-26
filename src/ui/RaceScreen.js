@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, ScrollView, StyleSheet, Platform, StatusBar } from 'react-native';
 import { groups as getGroups, results, isFinished } from '../engine';
 import { createSession, setPlayer, tick, resume, simulateRace } from './session';
-import { raceField, raceSeed } from '../game';
-import { courseById } from '../courses2026';
+import { raceField, raceSeed, courseOf, stageIndexOf } from '../game';
 import Profile from './Profile';
 import OrderBar, { TimeControl } from './OrderBar';
 import { Meter, FadeIn, Pressy, Pulse } from './kit';
@@ -23,10 +22,11 @@ const TOP = Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) + 8 : 52
 export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
   const session = useRef(null);
   if (!session.current) {
+    const stage = stageIndexOf(game.calendar[raceIndex]) ?? 0; // etapa atual (0 numa clássica)
     session.current = createSession({
-      seed: raceSeed(game, raceIndex),
-      course: courseById(game.calendar[raceIndex].courseId),
-      field: raceField(game, raceIndex, lineup),
+      seed: raceSeed(game, raceIndex, stage),
+      course: courseOf(game, raceIndex, stage),
+      field: raceField(game, raceIndex, lineup, stage),
       playerTeamId: game.playerTeamId,
     });
   }
@@ -262,7 +262,7 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
         </View>
       )}
 
-      {finished ? null : <OrderBar highlight={paused} player={s.player} onPlayer={(p) => { setPlayer(s, p); bump(); }} />}
+      {finished ? null : <OrderBar teamOnly={!!s.state.course.ttt} highlight={paused} player={s.player} onPlayer={(p) => { setPlayer(s, p); bump(); }} />}
     </View>
   );
 }

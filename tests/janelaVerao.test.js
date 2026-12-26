@@ -2,11 +2,11 @@ import { startGame, startSeason, finishRace, newSeason } from '../src/game';
 import { renewAll, buyRider, sellRider, renewRider, activeSquad, squadProblems, SQUAD_MIN, SQUAD_MAX, FREE_TEAM } from '../src/market';
 import { marketModel } from '../src/ui/viewmodel';
 import { COURSES2026 } from '../src/courses2026';
-import { playRace } from './helpers/playRace';
+import { playRace, playEntry } from './helpers/playRace';
 
 const upTo = (g, courseId) => {
   const stop = g.calendar.findIndex((c) => c.courseId === courseId);
-  for (let i = 0; i <= stop; i++) if (!g.calendar[i].done) g = finishRace(g, i, playRace(g, i));
+  for (let i = 0; i <= stop; i++) if (!g.calendar[i].done) g = playEntry(g, i);
   return g;
 };
 let sanSeb; // época 1, logo depois da prova de 1 de agosto
@@ -75,8 +75,8 @@ test('revisão: nunca fica abaixo de 16, acima de 24 nem sem 8 roladores/gregár
 test('revisão: nas rivais ninguém muda duas vezes no mesmo ano civil (inverno + verão)', () => {
   // época 2: inverno (startSeason) + verão (San Sebastián)
   let g = startSeason(startGame(3), 'normal');
-  for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
-  g = newSeason(g);
+  for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
+  g = renewAll(newSeason(g));
   const antes = new Map(g.riders.map((r) => [r.id, r.teamId]));
   g = startSeason(g, 'normal');
   const aposInverno = new Map(g.riders.map((r) => [r.id, r.teamId]));
@@ -96,18 +96,18 @@ test('janela de verão: no máximo 1 compra por rival', () => {
   const porEquipa = {};
   for (const r of comprados) porEquipa[r.teamId] = (porEquipa[r.teamId] ?? 0) + 1;
   for (const n of Object.values(porEquipa)) expect(n).toBeLessThanOrEqual(1);
-  expect(COURSES2026.length).toBe(21);
+  expect(COURSES2026.length).toBe(21); // clássicas (a volta é a 22.ª prova)
 }, 240000);
 
 test('2027 (calendário oficial): San Sebastián é a 31 de julho e a janela abre na mesma depois dela', () => {
   let g = startSeason(startGame(3), 'normal');
-  for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+  for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
   g = startSeason(renewAll(newSeason(g)), 'normal');
   expect(g.calendar.find((c) => c.courseId === 'san-sebastian').date).toBe('2027-07-31');
   g = upTo(g, 'san-sebastian');
   expect(g.date).toBe('2027-07-31');
   expect(g.summer.open).toBe(true);
   const i = g.calendar.findIndex((c) => c.courseId === 'cyclassics-hamburg');
-  g = finishRace(g, i, playRace(g, i));
+  g = playEntry(g, i);
   expect(g.summer.open).toBe(false);
 }, 400000);

@@ -2,6 +2,7 @@ import { createRace, stepKm, isFinished } from '../engine';
 import { aiOrders } from '../ai';
 import { generateField } from '../field';
 import { keyMoments, momentInfo, sampleClassic } from '../course';
+import { raceField, raceSeed, courseOf, stageIndexOf, finishRace, finishStage } from '../game';
 
 // Sessão de teste: junta o motor, as ordens da IA e as ordens do jogador. Sem React: testável em Node.
 export const PLAYER_TEAM = 'T0';
@@ -101,4 +102,30 @@ export function simulateRace(session) {
     if (++guard > 3000) throw new Error('a corrida não termina');
   }
   return session.state;
+}
+
+// Simula a etapa atual da volta `index` com as ordens por omissão e fecha-a. `lineup` só conta na 1.ª etapa.
+export function simulateStage(game, index, lineup) {
+  const si = stageIndexOf(game.calendar[index]);
+  const s = createSession({ seed: raceSeed(game, index, si), course: courseOf(game, index, si), field: raceField(game, index, lineup, si), playerTeamId: game.playerTeamId });
+  return finishStage(game, index, simulateRace(s));
+}
+
+// Simula o que falta da volta `index`.
+export function simulateTour(game, index, lineup) {
+  let g = game;
+  let guard = 0;
+  while (!g.calendar[index].done) {
+    const next = simulateStage(g, index, lineup);
+    if (next === g || ++guard > 20) throw new Error('a volta não avança');
+    g = next;
+  }
+  return g;
+}
+
+// Simula a prova `index` inteira (clássica ou volta) e devolve o jogo.
+export function simulateEntry(game, index, lineup) {
+  if (game.calendar[index].stages) return simulateTour(game, index, lineup);
+  const s = createSession({ seed: raceSeed(game, index), course: courseOf(game, index), field: raceField(game, index, lineup), playerTeamId: game.playerTeamId });
+  return finishRace(game, index, simulateRace(s));
 }

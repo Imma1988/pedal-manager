@@ -1,7 +1,7 @@
-import { startGame, startSeason, finishRace, newSeason, acceptOffer } from '../../src/game';
+import { startGame, startSeason, newSeason, acceptOffer } from '../../src/game';
 import { mainAttr } from '../../src/data/attributes';
 import { renewAll } from '../../src/market';
-import { playRace } from './playRace';
+import { playEntry } from './playRace';
 
 const abrir = (game) => {
   const g = renewAll(game);
@@ -26,7 +26,7 @@ export function simEpocas(seed, n) {
   for (let e = 0; e < n; e++) {
     let hurt = 0;
     for (let i = 0; i < g.calendar.length; i++) {
-      g = finishRace(g, i, playRace(g, i));
+      g = playEntry(g, i);
       hurt += g.calendar[i].result.progress.injuries.length;
     }
     out.lesoes.push(hurt / g.calendar.length);

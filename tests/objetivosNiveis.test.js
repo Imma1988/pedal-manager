@@ -1,7 +1,7 @@
 import { startGame, startSeason, finishRace, newSeason, acceptOffer, previewSeasonEnd, availableBudget } from '../src/game';
 import { coachOffers, affordableLevels } from '../src/finance';
 import { renewAll } from '../src/market';
-import { playRace } from './helpers/playRace';
+import { playRace, playEntry } from './helpers/playRace';
 
 // 10 épocas automáticas com um nível de objetivos fixo; devolve, por época, quantos objetivos foram cumpridos.
 function sim(g, n, levels) {
@@ -10,7 +10,7 @@ function sim(g, n, levels) {
     g = renewAll(g);
     const level = affordableLevels(availableBudget(g)).includes('normal') ? 'normal' : 'basico';
     g = startSeason(renewAll(g), level, levels);
-    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    for (let i = 0; i < g.calendar.length; i++) g = playEntry(g, i);
     const prev = previewSeasonEnd(g);
     out.push({ met: prev.count, total: prev.objectives.length, reserve: g.finance.reserve, rep: prev.reputationAfter });
     g = newSeason(g);

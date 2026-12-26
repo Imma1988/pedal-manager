@@ -3,15 +3,16 @@ import { suggestLineup, validLineup, assignRoles } from './lineup';
 import { initProgress, trainRider, ageRider, injuriesFromLog, retireAndReplace } from './progression';
 import { ATTRS } from './data/attributes';
 import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, startReserveForRank, prizeFor, makeObjectives, evaluateObjectives, objectiveEffects, applyBudgetFactor, applyReputation, isDismissed, affordableLevels, coachOffers } from './finance';
-import { activeSquad, contractYears, squadProblems } from './market';
+import { activeSquad, contractYears, squadProblems, topAttr } from './market';
 import { rivalRound, releaseExpired } from './marketAI';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
-import { raceDate, WINDOWS, yearOf, daysBetween } from './calendar';
+import { raceDate, stageDates, WINDOWS, yearOf, daysBetween } from './calendar';
+import { STAGE_RACES, stageRaceById, STAGE_POINTS, GC_PRIZE_FACTOR, STAGE_PRIZE_FACTOR, teamTimeTrialResults, generalClassification } from './stageRaces';
 import { restDays, afterRace, INJURY_DAYS_PER_RACE } from './condition';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
-export const GAME_VERSION = 7;
+export const GAME_VERSION = 8;
 export const PLAYER_TEAM_ID = 'T0';
 export const POINTS = [25, 20, 16, 13, 11, 9, 7, 5, 3, 1];
 // Fadiga nova = fadiga antiga × carry + perSpent × desgaste da corrida (`spent` do motor, ~60–150 por prova); nunca passa de max.
@@ -20,6 +21,23 @@ export const FATIGUE = { carry: 0.5, perSpent: 0.2, max: 80 };
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clone = (x) => JSON.parse(JSON.stringify(x));
+
+// Calendário do ano: as clássicas e as voltas, por ordem de data. Uma volta tem `stages` (uma entrada por etapa),
+// a convocatória fixa (`lineups` por equipa, gravada ao fechar a 1.ª etapa) e `out` (ciclistas que abandonaram).
+export function buildCalendar(year) {
+  const classics = COURSES2026.map((c) => ({ courseId: c.id, date: raceDate(c.id, year), done: false, result: null }));
+  const tours = STAGE_RACES.map((t) => ({
+    courseId: t.id,
+    kind: 'stages',
+    date: raceDate(t.id, year),
+    done: false,
+    result: null,
+    lineups: null,
+    out: [],
+    stages: stageDates(t.id, year, t.stages.length).map((date, i) => ({ courseId: t.stages[i].id, date, done: false, result: null })),
+  }));
+  return [...classics, ...tours].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
 
 export function startGame(seed, teamId = PLAYER_TEAM_ID) {
   const team = TEAMS2026.some((t) => t.id === teamId) ? teamId : PLAYER_TEAM_ID;
@@ -53,7 +71,7 @@ export function startGame(seed, teamId = PLAYER_TEAM_ID) {
       seasonPrize: 0,
       lastSeason: null,
     },
-    calendar: COURSES2026.map((c) => ({ courseId: c.id, date: raceDate(c.id, yearOf(1)), done: false, result: null })),
+    calendar: buildCalendar(yearOf(1)),
   };
 }
 
@@ -82,18 +100,31 @@ export function startSeason(game, level, objectiveLevels = {}) {
   return g;
 }
 
-export function raceSeed(game, index) {
-  return game.seed * 1000 + (game.season - 1) * 100 + index + 1;
+export function raceSeed(game, index, stage = 0) {
+  return game.seed * 1000 + (game.season - 1) * 100 + index + 1 + stage * 7919;
 }
+
+// Percurso da prova `index` (numa volta, o da etapa `stage`).
+export function courseOf(game, index, stage = 0) {
+  const entry = game.calendar[index];
+  return entry.stages ? stageRaceById(entry.courseId).stages[stage] : courseById(entry.courseId);
+}
+
+// Etapa atual de uma volta: a primeira por fazer (ou null se a prova é de um dia).
+export const stageIndexOf = (entry) => (entry.stages ? Math.max(0, entry.stages.findIndex((s) => !s.done)) : null);
 
 export function currentRace(game) {
   const index = game.calendar.findIndex((c) => !c.done);
   if (index < 0) return null;
-  return { index, course: courseById(game.calendar[index].courseId), seed: raceSeed(game, index) };
+  const entry = game.calendar[index];
+  const stage = stageIndexOf(entry);
+  const race = { index, course: courseOf(game, index, stage ?? 0), seed: raceSeed(game, index, stage ?? 0) };
+  if (entry.stages) race.stage = { index: stage, count: entry.stages.length, race: stageRaceById(entry.courseId) };
+  return race;
 }
 
 const squad = (game, teamId) => game.riders.filter((r) => r.teamId === teamId);
-const courseAt = (game, index) => courseById(game.calendar[index].courseId);
+const courseAt = (game, index, stage = 0) => courseOf(game, index, stage);
 
 // Convocatória sugerida para a equipa do jogador na prova `index`.
 export function playerSuggestion(game, index) {
@@ -102,13 +133,23 @@ export function playerSuggestion(game, index) {
 
 // Campo da prova `index`: 7 ciclistas por equipa com papéis. O jogador usa `playerLineup` se for válida
 // (senão a sugestão); as outras equipas escolhem pela prova e pela condição.
-export function raceField(game, index, playerLineup) {
-  const course = courseAt(game, index);
+export function raceField(game, index, playerLineup, stage = 0) {
+  const entry = game.calendar[index];
+  const course = courseAt(game, index, stage);
   const riders = [];
   const teams = [];
   for (const t of game.teams) {
     const pool = squad(game, t.id);
-    const lineup = t.id === game.playerTeamId && validLineup(pool, playerLineup) ? playerLineup : suggestLineup(pool, course);
+    let lineup;
+    if (entry.stages && entry.lineups?.[t.id]) {
+      // Volta em curso: a convocatória fica fixa; quem abandonou sai e, se era o líder, passa o papel ao melhor que resta.
+      const saved = entry.lineups[t.id];
+      const ids = saved.riderIds.filter((id) => !entry.out.includes(id));
+      const best = [...ids].sort((a, b) => topAttr(pool.find((r) => r.id === b)) - topAttr(pool.find((r) => r.id === a)) || (a < b ? -1 : 1))[0];
+      lineup = { riderIds: ids, leaderId: ids.includes(saved.leaderId) ? saved.leaderId : best };
+    } else {
+      lineup = t.id === game.playerTeamId && validLineup(pool, playerLineup) ? playerLineup : suggestLineup(pool, courseAt(game, index, 0));
+    }
     const chosen = assignRoles(pool, lineup);
     riders.push(...chosen);
     teams.push({ id: t.id, name: t.name, riderIds: chosen.map((r) => r.id) });
@@ -122,7 +163,7 @@ export function isSeasonOver(game) {
 
 // Regista o resultado da prova `index` e passa o desgaste da corrida a fadiga (de todos os ciclistas).
 export function finishRace(game, index, raceState) {
-  if (!game.calendar[index] || game.calendar[index].done || game.finance.preseason) return game;
+  if (!game.calendar[index] || game.calendar[index].done || game.calendar[index].stages || game.finance.preseason) return game;
   const g = clone(game);
   const lvl = TRAINING_LEVELS[g.finance.level];
   const spent = new Map(raceState.riders.map((r) => [r.id, r.spent ?? 0]));
@@ -155,8 +196,12 @@ export function finishRace(game, index, raceState) {
   if (mine.some((p) => p.position <= 5)) g.finance.top5 = (g.finance.top5 ?? 0) + 1;
   g.calendar[index].done = true;
   g.calendar[index].result = { positions, progress: { gains, injuries }, prize };
-  // Janela de verão: abre com a prova de 1 de agosto (as rivais fazem uma ronda curta) e fecha com a prova seguinte.
-  // A janela abre depois da última prova até 1 de agosto (a seguinte é já depois): em 2026 é San Sebastián (1 ago), em 2027 (31 jul) também.
+  return summerAfter(g, index);
+}
+
+// Janela de verão: abre com a prova de 1 de agosto (as rivais fazem uma ronda curta) e fecha com a prova seguinte.
+// A janela abre depois da última prova até 1 de agosto (a seguinte é já depois): em 2026 é San Sebastián (1 ago), em 2027 (31 jul) também.
+function summerAfter(g, index) {
   const dia1 = `${g.calendar[index].date.slice(0, 4)}-${WINDOWS.summer.from}`;
   const seguinte = g.calendar[index + 1];
   if (g.calendar[index].date <= dia1 && seguinte && seguinte.date > dia1) {
@@ -167,6 +212,75 @@ export function finishRace(game, index, raceState) {
     return out.game;
   }
   return closeSummer(g);
+}
+
+// Fecha a etapa atual da volta `index` com o estado final da corrida. Na 8.ª etapa fecha a volta: a geral passa a ser
+// o resultado da prova (`result.positions`), com prémios, objetivos e janela de verão como numa clássica.
+export function finishStage(game, index, raceState) {
+  const entry = game.calendar[index];
+  if (!entry?.stages || entry.done || game.finance.preseason) return game;
+  const si = stageIndexOf(entry);
+  const g = clone(game);
+  const e = g.calendar[index];
+  const st = e.stages[si];
+  const last = si === e.stages.length - 1;
+  const lvl = TRAINING_LEVELS[g.finance.level];
+  const course = courseOf(g, index, si);
+  const raced = new Set(raceState.riders.map((r) => r.id));
+  const spent = new Map(raceState.riders.map((r) => [r.id, r.spent ?? 0]));
+  const raw = results(raceState).map((p) => ({ riderId: p.riderId, teamId: p.teamId, position: p.position, timeSec: p.timeSec }));
+  const positions = course.ttt ? teamTimeTrialResults(raw) : raw;
+  const posOf = new Map(positions.map((p) => [p.riderId, p.position]));
+  if (si === 0) {
+    // A convocatória de todas as equipas fica fixa até ao fim da volta.
+    e.lineups = {};
+    for (const r of raceState.riders) {
+      const l = (e.lineups[r.teamId] ??= { riderIds: [], leaderId: null });
+      l.riderIds.push(r.id);
+      if (r.role === 'lider') l.leaderId = r.id;
+    }
+  }
+  // Dias desde o último dia de corrida (ou de descanso): recuperação e depois o efeito desta etapa.
+  const days = Math.max(0, daysBetween(g.date, st.date));
+  g.riders = g.riders.map((r) => {
+    const mine = r.teamId === g.playerTeamId;
+    const rested = restDays(r, days, { carry: mine ? lvl.carry : FATIGUE.carry });
+    if (raced.has(r.id)) return afterRace(rested, { spent: spent.get(r.id) ?? 0, position: posOf.get(r.id) ?? null, raced: true });
+    return si === 0 ? afterRace(rested, { raced: false }) : rested;
+  });
+  g.date = st.date;
+  const injuries = injuriesFromLog(raceState.log ?? [], raceSeed(game, index, si)).filter((x) => raced.has(x.riderId));
+  for (const x of injuries) {
+    g.riders.find((r) => r.id === x.riderId).lesao = x.races * INJURY_DAYS_PER_RACE;
+    if (!e.out.includes(x.riderId)) e.out.push(x.riderId);
+  }
+  const mine = (list) => list.filter((p) => p.teamId === g.playerTeamId);
+  const money = (list, f) => Math.round(list.reduce((sum, p) => sum + prizeFor(p.position) * f, 0) * 100) / 100;
+  const stagePrize = money(mine(positions), STAGE_PRIZE_FACTOR);
+  st.done = true;
+  st.result = { positions, prize: stagePrize, injuries: injuries.map((x) => x.riderId), hurt: injuries };
+  let total = stagePrize;
+  let gains = [];
+  if (last) {
+    // Treino da volta: quem correu treina a metade, uma vez (não por etapa).
+    g.riders = g.riders.map((r) => {
+      const t = trainRider(r, g.season, e.lineups && Object.values(e.lineups).some((l) => l.riderIds.includes(r.id)), r.teamId === g.playerTeamId ? lvl.rate : 1);
+      for (const a of ATTRS) if (t.attrs[a] > r.attrs[a]) gains.push({ riderId: r.id, attr: a, from: r.attrs[a], to: t.attrs[a] });
+      return t;
+    });
+    const gc = generalClassification(e.stages.map((x) => x.result.positions), e.out);
+    const gcPrize = money(mine(gc), GC_PRIZE_FACTOR);
+    total += gcPrize;
+    const myGc = mine(gc);
+    if (myGc.some((p) => p.position === 1)) g.finance.wins += 1;
+    if (myGc.some((p) => p.position <= 3)) g.finance.podiums += 1;
+    if (myGc.some((p) => p.position <= 5)) g.finance.top5 = (g.finance.top5 ?? 0) + 1;
+    e.done = true;
+    e.result = { positions: gc, progress: { gains, injuries: e.stages.flatMap((x) => x.result.hurt ?? []) }, prize: Math.round(e.stages.reduce((sum, x) => sum + x.result.prize, 0) * 100 + gcPrize * 100) / 100 };
+  }
+  g.finance.reserve = Math.round((g.finance.reserve + (last ? total : stagePrize)) * 100) / 100;
+  g.finance.seasonPrize = Math.round((g.finance.seasonPrize + (last ? total : stagePrize)) * 100) / 100;
+  return last ? summerAfter(g, index) : g;
 }
 
 // Fecha a janela de verão (a 16 de agosto já não se mexe no plantel); o ecrã da corrida chama-a ao começar a prova.
@@ -184,6 +298,12 @@ export function standings(game) {
   const riders = new Map(allRiders(game).map((r) => [r.id, { riderId: r.id, name: r.name, teamId: r.teamId, points: 0, wins: 0 }]));
   const teams = new Map(game.teams.map((t) => [t.id, { teamId: t.id, name: t.name, points: 0, wins: 0 }]));
   for (const c of game.calendar) {
+    for (const st of c.stages ?? []) {
+      for (const p of st.done ? st.result.positions.filter((x) => x.position <= STAGE_POINTS.length) : []) {
+        riders.get(p.riderId).points += STAGE_POINTS[p.position - 1];
+        teams.get(p.teamId).points += STAGE_POINTS[p.position - 1];
+      }
+    }
     if (!c.done) continue;
     for (const p of c.result.positions) {
       if (p.position > POINTS.length) continue;
@@ -228,7 +348,7 @@ export function newSeason(game) {
   let g = clone(game);
   g.season += 1;
   g.date = `${yearOf(g.season)}-01-01`;
-  g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, date: raceDate(c.courseId, yearOf(g.season)), done: false, result: null }));
+  g.calendar = buildCalendar(yearOf(g.season));
   g.summer = { open: false, moves: 0 };
   g.refused = [];
   g.riders = g.riders.map((r) => ({ ...ageRider(r, g.season, g.seed), fadiga: 0, lesao: 0 }));

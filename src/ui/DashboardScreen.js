@@ -46,6 +46,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>
           <Text style={styles.race}>{nextRace.name}</Text>
+          {nextRace.stage ? <Text style={styles.meta}>Etapa {nextRace.stage.index + 1} de {nextRace.stage.count}</Text> : null}
           <Text style={[styles.meta, NUM]}>{nextRace.date} · {nextRace.km} km · {nextRace.daysTo === 0 ? 'hoje' : `daqui a ${nextRace.daysTo} dias`}</Text>
           <Profile course={nextRace.course} km={0} groups={[]} myGroupIndex={-1} />
         </Section>
