@@ -18,7 +18,9 @@ const teamName = (game) => Object.fromEntries(game.teams.map((t) => [t.id, t.nam
 function financeBrief(game, teamRank) {
   const f = game.finance;
   const progress = (o) => (o.id === 'top' ? `agora ${teamRank}.º` : o.id === 'wins' ? `${f.wins} ${f.wins === 1 ? 'vitória' : 'vitórias'}` : o.id === 'top5' ? `${f.top5 ?? 0} no top 5` : `${f.podiums} ${f.podiums === 1 ? 'pódio' : 'pódios'}`);
-  return { budget: f.budget, reserve: f.reserve, reputation: f.reputation, objectives: f.objectives.map((o) => ({ text: o.text, level: o.level ?? 'normal', progress: progress(o) })) };
+  // Cumprido de forma definitiva: as contagens de vitórias, pódios e top 5 só sobem. A classificação de equipas decide-se no fim da época.
+  const met = (o) => (o.id === 'wins' ? f.wins >= o.n : o.id === 'podium' ? f.podiums >= o.n : o.id === 'top5' ? (f.top5 ?? 0) >= o.n : false);
+  return { budget: f.budget, reserve: f.reserve, reputation: f.reputation, objectives: f.objectives.map((o) => ({ text: o.text, level: o.level ?? 'normal', progress: progress(o), met: met(o) })) };
 }
 
 const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -337,7 +339,7 @@ export function financeModel(game) {
     seasonPrize: f.seasonPrize,
     objectives: f.objectives.map((o, i) => {
       const e = (opts[o.slot] ?? []).find((x) => x.level === (o.level ?? 'normal'))?.effect;
-      return { text: o.text, level: o.level ?? 'normal', levelLabel: LEVEL_LABEL[o.level ?? 'normal'], progress: brief.objectives[i].progress, reward: e ? effectText(e) : '' };
+      return { text: o.text, level: o.level ?? 'normal', levelLabel: LEVEL_LABEL[o.level ?? 'normal'], progress: brief.objectives[i].progress, met: brief.objectives[i].met, reward: e ? effectText(e) : '' };
     }),
     lastSeason: f.lastSeason,
   };

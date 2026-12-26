@@ -12,7 +12,7 @@ export default function FinanceScreen({ model, season, onBack }) {
       <Section title="Objetivos do patrocinador">
         {model.objectives.map((o) => (
           <View key={o.text} style={styles.obj}>
-            <Text style={styles.objText}>{o.text}</Text>
+            <Text style={styles.objText}>{o.met ? <Text style={{ color: C.good, fontWeight: '700' }} accessibilityLabel="cumprido">✓ </Text> : null}{o.text}</Text>
             <Text style={[styles.level, NUM]}>{o.levelLabel}{model.preseason ? '' : ` · ${o.progress}`}</Text>
             <Text style={styles.reward}>{o.reward}</Text>
           </View>

@@ -375,3 +375,24 @@ describe('datas e proveniência (calendário anual)', () => {
     expect(o.dateLabel).toBe('28 fev 2026');
   });
 });
+
+describe('visto nos objetivos cumpridos de forma definitiva', () => {
+  const vm = require('../src/ui/viewmodel');
+  const com = (g, fin) => ({ ...g, finance: { ...g.finance, ...fin } });
+  const base = () => JSON.parse(JSON.stringify(g0));
+  test('vitórias: sem visto abaixo do alvo e com visto ao atingi-lo', () => {
+    const g = base();
+    g.finance.objectives = [{ id: 'top', n: 2, text: 'Terminar no top 2', level: 'normal', slot: 'top' }, { id: 'wins', n: 3, text: 'Ganhar 3 provas', level: 'normal', slot: 'result' }];
+    expect(vm.dashboardModel(com(g, { wins: 2 })).finance.objectives.map((o) => o.met)).toEqual([false, false]);
+    expect(vm.dashboardModel(com(g, { wins: 3 })).finance.objectives.map((o) => o.met)).toEqual([false, true]);
+    expect(vm.financeModel(com(g, { wins: 3 })).objectives.map((o) => o.met)).toEqual([false, true]);
+  });
+  test('pódios e top 5 também; a classificação de equipas nunca tem visto durante a época', () => {
+    const g = base();
+    g.finance.objectives = [{ id: 'top', n: 10, text: 'top 10', level: 'normal', slot: 'top' }, { id: 'podium', n: 3, text: '3 pódios', level: 'normal', slot: 'result' }];
+    expect(vm.dashboardModel(com(g, { podiums: 3 })).finance.objectives.map((o) => o.met)).toEqual([false, true]);
+    g.finance.objectives[1] = { id: 'top5', n: 2, text: '2 top 5', level: 'normal', slot: 'result' };
+    expect(vm.dashboardModel(com(g, { top5: 2 })).finance.objectives[1].met).toBe(true);
+    expect(vm.dashboardModel(com(g, { top5: 1 })).finance.objectives[1].met).toBe(false);
+  });
+});

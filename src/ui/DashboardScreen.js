@@ -40,7 +40,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
       ) : null}
       <Section title="Patrocinador">
         <Text style={[styles.meta, NUM]}>Orçamento {model.finance.budget.toFixed(1).replace('.', ',')} M€ · Reserva {model.finance.reserve.toFixed(1).replace('.', ',')} M€ · Reputação {model.finance.reputation}</Text>
-        {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>• {o.text} · {{ seguro: 'Seguro', normal: 'Normal', ambicioso: 'Ambicioso' }[o.level]} ({o.progress})</Text>)}
+        {model.finance.objectives.map((o) => <Text key={o.text} style={styles.obj}>{o.met ? <Text style={styles.tick} accessibilityLabel="cumprido">✓ </Text> : '• '}{o.text} · {{ seguro: 'Seguro', normal: 'Normal', ambicioso: 'Ambicioso' }[o.level]} ({o.progress})</Text>)}
       </Section>
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>
@@ -65,6 +65,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
 
 const styles = StyleSheet.create({
   obj: { fontSize: 14, color: C.text, lineHeight: 20 },
+  tick: { color: C.good, fontWeight: '700' },
   race: { fontFamily: F.display, fontSize: 30, lineHeight: 32, color: C.text },
   meta: { fontSize: 15, color: C.muted, marginBottom: SP.sm },
 });
