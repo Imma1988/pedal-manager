@@ -5,7 +5,7 @@ import { Screen, Section, Row, Button, TextButton } from './layout';
 import { C, SP, NUM, F } from './theme';
 
 // Resumo antes da largada: o que a prova tem (km, subidas, pavé), onde costuma decidir-se (momentos-chave) e os favoritos rivais.
-export default function BriefingScreen({ model, onStart, onBack }) {
+export default function BriefingScreen({ model, onStart, onBack, onStartList }) {
   const { facts } = model;
   const stats = [
     [`${model.km}`, 'km'],
@@ -39,6 +39,9 @@ export default function BriefingScreen({ model, onStart, onBack }) {
           </View>
         ))}
         <Text style={styles.note}>A corrida pára nestes pontos para dares ordens.</Text>
+      </Section>
+      <Section title="Quem corre">
+        <TextButton label="Ver equipas e corredores ›" onPress={onStartList} />
       </Section>
       <Section title="Favoritos rivais">
         {model.favourites.map((f, i) => <Row key={f.name + i} rank={i + 1} name={f.name} sub={f.teamName} value="" />)}

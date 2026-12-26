@@ -207,7 +207,7 @@ describe('finanças nos ecrãs', () => {
     expect(m.levels.map((l) => l.id)).toEqual(['basico', 'normal', 'intensivo']);
     expect(m.selected).toBe('normal');
     expect(m.levels.every((l) => l.affordable)).toBe(true);
-    expect(m.available).toBeCloseTo(m.budget - m.payroll, 2);
+    expect(m.available).toBeCloseTo(m.budget + g.finance.reserve - m.payroll, 2);
     expect(m.objectives).toHaveLength(2);
     expect(m.reputation).toBe(70);
   });

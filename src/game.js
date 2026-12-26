@@ -2,12 +2,12 @@ import { TEAMS2026, buildRiders } from './data/teams2026';
 import { suggestLineup, validLineup, assignRoles } from './lineup';
 import { initProgress, trainRider, ageRider, injuriesFromLog, retireAndReplace } from './progression';
 import { ATTRS } from './data/attributes';
-import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, objectiveEffects, applyBudgetFactor, applyReputation, isDismissed, affordableLevels, coachOffers } from './finance';
+import { TRAINING_LEVELS, payroll, strengthRanks, budgetForRank, startReserveForRank, prizeFor, makeObjectives, evaluateObjectives, objectiveEffects, applyBudgetFactor, applyReputation, isDismissed, affordableLevels, coachOffers } from './finance';
 import { activeSquad, contractYears, squadProblems } from './market';
 import { rivalRound, releaseExpired } from './marketAI';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
-import { RACE_DATES, WINDOWS, yearOf, shiftYear, daysBetween } from './calendar';
+import { raceDate, WINDOWS, yearOf, daysBetween } from './calendar';
 import { restDays, afterRace, INJURY_DAYS_PER_RACE } from './condition';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
@@ -21,15 +21,16 @@ export const FATIGUE = { carry: 0.5, perSpent: 0.2, max: 80 };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-export function startGame(seed) {
+export function startGame(seed, teamId = PLAYER_TEAM_ID) {
+  const team = TEAMS2026.some((t) => t.id === teamId) ? teamId : PLAYER_TEAM_ID;
   const riders = buildRiders().map((r) => ({ ...initProgress({ ...r, forma: 70, fadiga: 0, moral: 50 }, seed), contractEnd: contractYears(seed, r.id) }));
-  const rank = strengthRanks(TEAMS2026, riders)[PLAYER_TEAM_ID];
+  const rank = strengthRanks(TEAMS2026, riders)[team];
   return {
     version: GAME_VERSION,
     seed,
     season: 1,
     date: `${yearOf(1)}-01-01`,
-    playerTeamId: PLAYER_TEAM_ID,
+    playerTeamId: team,
     teams: TEAMS2026.map((t) => ({ id: t.id, name: t.name, riderIds: riders.filter((r) => r.teamId === t.id).map((r) => r.id), reserve: 0 })),
     riders,
     pendingMoves: [],
@@ -38,7 +39,7 @@ export function startGame(seed) {
     retired: [],
     finance: {
       budget: budgetForRank(rank),
-      reserve: 0,
+      reserve: startReserveForRank(rank),
       level: 'normal',
       reputation: 70,
       objectives: makeObjectives(rank),
@@ -52,7 +53,7 @@ export function startGame(seed) {
       seasonPrize: 0,
       lastSeason: null,
     },
-    calendar: COURSES2026.map((c) => ({ courseId: c.id, date: RACE_DATES[c.id], done: false, result: null })),
+    calendar: COURSES2026.map((c) => ({ courseId: c.id, date: raceDate(c.id, yearOf(1)), done: false, result: null })),
   };
 }
 
@@ -155,7 +156,10 @@ export function finishRace(game, index, raceState) {
   g.calendar[index].done = true;
   g.calendar[index].result = { positions, progress: { gains, injuries }, prize };
   // Janela de verão: abre com a prova de 1 de agosto (as rivais fazem uma ronda curta) e fecha com a prova seguinte.
-  if (g.calendar[index].date.slice(5) === WINDOWS.summer.from) {
+  // A janela abre depois da última prova até 1 de agosto (a seguinte é já depois): em 2026 é San Sebastián (1 ago), em 2027 (31 jul) também.
+  const dia1 = `${g.calendar[index].date.slice(0, 4)}-${WINDOWS.summer.from}`;
+  const seguinte = g.calendar[index + 1];
+  if (g.calendar[index].date <= dia1 && seguinte && seguinte.date > dia1) {
     const out = rivalRound({ ...g, summer: { open: true, moves: 0 } }, { summer: true });
     out.game.summer = { open: true, moves: 0 };
     out.game.refused = [];
@@ -224,7 +228,7 @@ export function newSeason(game) {
   let g = clone(game);
   g.season += 1;
   g.date = `${yearOf(g.season)}-01-01`;
-  g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, date: shiftYear(RACE_DATES[c.courseId], yearOf(g.season)), done: false, result: null }));
+  g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, date: raceDate(c.courseId, yearOf(g.season)), done: false, result: null }));
   g.summer = { open: false, moves: 0 };
   g.refused = [];
   g.riders = g.riders.map((r) => ({ ...ageRider(r, g.season, g.seed), fadiga: 0, lesao: 0 }));

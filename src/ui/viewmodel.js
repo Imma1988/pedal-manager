@@ -1,6 +1,6 @@
-import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, POINTS } from '../game';
-import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf, objectiveOptions } from '../finance';
-import { OFFERS, acceptChance, chanceLabel, FREE_TEAM, SQUAD_MAX, SUMMER_MOVES, summerOpen, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
+import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, raceField, POINTS } from '../game';
+import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf, budgetForRank, startReserveForRank, objectiveOptions } from '../finance';
+import { OFFERS, acceptChance, chanceLabel, FREE_TEAM, SQUAD_MIN, SQUAD_MAX, SUMMER_MOVES, summerOpen, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
 import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
 import { ageOf, focusAttr, potentialLabel } from '../progression';
@@ -271,6 +271,16 @@ export function marketModel(game) {
     offers: OFFERS.map((o) => { const c = acceptChance(game, r.id, o.id, kind, myRank); return { id: o.id, label: o.label, wage: Math.round(salaryOf(r) * o.mult * 100) / 100, chance: c, chanceLabel: chanceLabel(c) }; }),
   });
   const buyReason = (id, price) => (price > reserve ? 'Reserva insuficiente' : active.length >= SQUAD_MAX ? 'Plantel cheio' : buyRider(game, id) === game ? 'Indisponível' : null);
+  const movesDone = summerOpen(game) && game.summer.moves >= SUMMER_MOVES;
+  const sellReason = (r) => {
+    if (sellRider(game, r.id) !== game) return null;
+    if (movesDone) return `Já fizeste os ${SUMMER_MOVES} movimentos da janela`;
+    const left = active.filter((x) => x.id !== r.id);
+    if (left.length < SQUAD_MIN) return `Ficavas com ${left.length}; o mínimo são ${SQUAD_MIN}`;
+    const support = left.filter((x) => x.type === 'rol' || x.type === 'greg').length;
+    if (support < 8) return `Ficavas só com ${support} roladores/gregários; precisas de 8`;
+    return 'Indisponível';
+  };
   const names = teamName(game);
   const mine = game.riders.filter((r) => r.teamId === game.playerTeamId);
   const leaders = new Set(game.teams.filter((t) => t.id !== game.playerTeamId).map((t) => teamLeaderId(game.riders.filter((r) => r.teamId === t.id))));
@@ -285,14 +295,35 @@ export function marketModel(game) {
     available: availableBudget(game),
     squadSize: active.length,
     problems: squadProblems(active),
+    rules: [
+      `Plantel entre ${SQUAD_MIN} e ${SQUAD_MAX} ciclistas.`,
+      'Pelo menos 8 roladores ou gregários.',
+      'O líder de cada equipa rival não se vende.',
+      'Uma rival nunca fica com menos de 18 ciclistas.',
+      `Janela de verão (1 a 15 de agosto): no máximo ${SUMMER_MOVES} movimentos (compras ou vendas).`,
+      'A reserva é o que sobra do orçamento do patrocinador depois de salários e treino, e só cresce no fim de cada época. Cada equipa começa com uma reserva inicial (maior nas mais fracas); depois, para comprar mais, vende (o salário do contratado também tem de caber no orçamento).',
+    ],
     tabs: {
       renew: mine.filter((r) => isExpired(r, season)).map((r) => ({ ...row(r), salary: salaryOf(r), ...proposals(r, 'renew') })).sort(byOvr),
       free: free.map((r) => ({ ...row(r), price: freePrice(r, season), reason: buyReason(r.id, freePrice(r, season)), ...proposals(r, 'buy') })).sort(byOvr),
       others: rival.map((r) => ({ ...row(r), price: marketPrice(r, season), teamName: names[r.teamId], reason: buyReason(r.id, marketPrice(r, season)), ...proposals(r, 'buy') })).sort(byOvr),
-      sell: active.map((r) => ({ ...row(r), saleValue: saleValue(r, season), reason: sellRider(game, r.id) === game ? 'Plantel no mínimo' : null })).sort(byOvr),
+      sell: active.map((r) => ({ ...row(r), saleValue: saleValue(r, season), reason: sellReason(r) })).sort(byOvr),
     },
     canBuy: (id) => buyRider(game, id) !== game,
   };
+}
+
+// Escolha da equipa ao começar um jogo novo: as 10 equipas por força, com orçamento do patrocinador, força (média dos 7 melhores) e as 3 estrelas.
+export function teamChoiceModel(game) {
+  const ranks = strengthRanks(game.teams, game.riders);
+  return game.teams
+    .map((t) => {
+      const squad = game.riders.filter((r) => r.teamId === t.id);
+      const stars = [...squad].sort((a, b) => topAttr(b) - topAttr(a) || (a.name < b.name ? -1 : 1)).slice(0, 3).map((r) => r.name);
+      const best7 = squad.map(topAttr).sort((a, b) => b - a).slice(0, 7);
+      return { id: t.id, name: t.name, rank: ranks[t.id], budget: budgetForRank(ranks[t.id]), reserve: startReserveForRank(ranks[t.id]), strength: Math.round((best7.reduce((a, b) => a + b, 0) / best7.length) * 10) / 10, stars };
+    })
+    .sort((a, b) => a.rank - b.rank);
 }
 
 // Propostas depois do despedimento.
@@ -350,5 +381,27 @@ export function financeModel(game) {
       return { text: o.text, level: o.level ?? 'normal', levelLabel: LEVEL_LABEL[o.level ?? 'normal'], progress: brief.objectives[i].progress, met: brief.objectives[i].met, reward: e ? effectText(e) : '' };
     }),
     lastSeason: f.lastSeason,
+  };
+}
+
+// Lista de partida: as equipas e os 7 ciclistas de cada uma (papel e nível). As rivais já têm a convocatória provável;
+// a tua mostra a sugestão até escolheres.
+export function startListModel(game, index) {
+  const course = courseById(game.calendar[index].courseId);
+  const { teams, riders } = raceField(game, index);
+  const byId = new Map(riders.map((r) => [r.id, r]));
+  const ROLE = { lider: 'Líder', sprinter: 'Sprinter', gregario: 'Gregário' };
+  const ranks = strengthRanks(game.teams, game.riders);
+  return {
+    name: course.name,
+    teams: teams
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        mine: t.id === game.playerTeamId,
+        rank: ranks[t.id],
+        riders: t.riderIds.map((id) => byId.get(id)).map((r) => ({ id: r.id, name: r.name, roleLabel: ROLE[r.role], role: r.role, typeLabel: SPECIALTY[r.type], ovr: topAttr(r) })),
+      }))
+      .sort((a, b) => (b.mine - a.mine) || a.rank - b.rank),
   };
 }

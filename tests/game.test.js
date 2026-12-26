@@ -227,7 +227,7 @@ describe('finanças no jogo', () => {
   };
   test('startGame traz as finanças iniciais da UAE', () => {
     const f = startGame(1).finance;
-    expect(f).toMatchObject({ budget: 24, reserve: 0, level: 'normal', reputation: 70, preseason: true, dismissed: false, offers: [] });
+    expect(f).toMatchObject({ budget: 24, reserve: 3, level: 'normal', reputation: 70, preseason: true, dismissed: false, offers: [] });
     expect(f.objectives.map((o) => [o.id, o.n])).toEqual([['top', 2], ['wins', 5]]);
   });
   test('finishRace antes da pré-época devolve o mesmo jogo', () => {
@@ -239,11 +239,11 @@ describe('finanças no jogo', () => {
   test('startSeason desconta salários e treino e fecha a pré-época', () => {
     const g = startGame(1);
     const pay = payroll(g.riders.filter((r) => r.teamId === 'T0'));
-    expect(availableBudget(g)).toBeCloseTo(24 - pay, 2);
+    expect(availableBudget(g)).toBeCloseTo(27 - pay, 2);
     const g2 = startSeason(g, 'intensivo');
     expect(g2.finance.preseason).toBe(false);
     expect(g2.finance.level).toBe('intensivo');
-    expect(g2.finance.reserve).toBeCloseTo(24 - pay - TRAINING_LEVELS.intensivo.cost, 2);
+    expect(g2.finance.reserve).toBeCloseTo(27 - pay - TRAINING_LEVELS.intensivo.cost, 2);
     expect(startSeason(g2, 'basico')).toBe(g2);
   });
   test('nível inexistente ou inacessível é rejeitado e a reserva nunca é negativa', () => {

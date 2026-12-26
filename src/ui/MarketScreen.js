@@ -21,13 +21,16 @@ export default function MarketScreen({ model, note, onPropose, onSell, onBack })
   return (
     <Screen
       title="Mercado"
-      subtitle={`Reserva ${fmt(model.reserve)} · Plantel ${model.squadSize}`}
+      subtitle={`Reserva para gastar ${fmt(model.reserve)} · Plantel ${model.squadSize}`}
       right={<TextButton label="Voltar" onPress={onBack} />}
     >
       {!model.open ? <Notice>O mercado abre na pré-época e de 1 a 15 de agosto: aqui só podes consultar.</Notice> : null}
       {model.window === 'verão' ? <Notice>Janela de verão (até 15 de agosto): ainda podes fazer {model.movesLeft} {model.movesLeft === 1 ? 'movimento' : 'movimentos'} (compras ou vendas).</Notice> : null}
       {model.problems.length ? <Notice>{model.problems.join(' ')}</Notice> : null}
       {note ? <Notice>{note}</Notice> : null}
+      <Section title="Regras do mercado">
+        {model.rules.map((t) => <Text key={t} style={styles.sub}>• {t}</Text>)}
+      </Section>
       <View style={styles.tabs}>
         {TABS.map(([id, label]) => (
           <Pressy key={id} onPress={() => setTab(id)} accessibilityLabel={`${label}, ${model.tabs[id].length}`} selected={tab === id} style={[styles.tab, tab === id && styles.tabOn]}>

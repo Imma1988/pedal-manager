@@ -7,9 +7,13 @@ const fmt = (v) => `${v.toFixed(1).replace('.', ',')} M€`;
 const EFFECT = { basico: 'Treina a 70 % e recupera mais devagar', normal: 'Treino e recuperação normais', intensivo: 'Treina a 140 % e recupera mais depressa' };
 
 // Pré-época: escolhe o nível de treino. O que sobra do orçamento é a reserva para o mercado. Valores de jogo (estimativas).
-export default function PreseasonScreen({ model, onStart, onMarket, onMenu }) {
-  const [level, setLevel] = useState(model.levels.find((l) => l.id === model.selected && l.affordable)?.id ?? 'basico');
-  const [objLevels, setObjLevels] = useState(model.selectedObjectives);
+// `choice` ({level, objLevels}) vive no App: ao ir ao Mercado e voltar, o que escolheste mantém-se.
+export default function PreseasonScreen({ model, choice, onChoice, onStart, onMarket, onMenu }) {
+  const okLevel = (id) => model.levels.find((l) => l.id === id && l.affordable)?.id;
+  const level = okLevel(choice?.level) ?? okLevel(model.selected) ?? 'basico';
+  const objLevels = choice?.objLevels ?? model.selectedObjectives;
+  const setLevel = (l) => onChoice({ level: l, objLevels });
+  const setObjLevels = (o) => onChoice({ level, objLevels: o });
   const chosen = model.levels.find((l) => l.id === level);
   return (
     <Screen

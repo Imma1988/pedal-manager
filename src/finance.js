@@ -32,6 +32,8 @@ export function strengthRanks(teams, riders) {
 }
 
 export const budgetForRank = (r) => r2(24 - 1.6 * (r - 1));
+// Reserva com que cada equipa começa o jogo: as mais fracas têm mais folga para reforçar (3 M€ a 7,5 M€). Valor de jogo.
+export const startReserveForRank = (r) => r2(3 + 0.5 * (r - 1));
 
 // Metade dos valores do passo 3: medido no passo 4, os prémios de uma UAE dominante enchiam a reserva sem limite.
 // O calendário tem 21 provas (eram 8): os prémios por prova escalam com 8/N para a reserva ao fim da época ficar como estava calibrada.
@@ -49,12 +51,13 @@ export const LEVEL_EFFECT = {
 const BASE = { rep: 5, budget: 0.075, failRep: 10 }; // por objetivo cumprido/falhado, no nível normal
 const levelOf = (l) => (OBJECTIVE_LEVELS.includes(l) ? l : 'normal');
 
+const NRACES = COURSES2026.length;
 const sc = (n) => Math.max(1, Math.round(n * RACES_SCALE)); // contagens de objetivos escalam com o nº de provas
-const wins = (base) => { const n = sc(base); return { id: 'wins', n, text: `Ganhar pelo menos ${n} ${n === 1 ? 'prova' : 'provas'}` }; };
+const wins = (base) => { const n = sc(base); return { id: 'wins', n, text: `Ganhar pelo menos ${n} ${n === 1 ? 'prova' : 'provas'} (de ${NRACES})` }; };
 const podiumN = sc(1);
-const podium = { id: 'podium', n: podiumN, text: `Pelo menos ${podiumN} ${podiumN === 1 ? 'pódio' : 'pódios'} (top 3) de ciclistas teus` };
+const podium = { id: 'podium', n: podiumN, text: `Pelo menos ${podiumN} ${podiumN === 1 ? 'pódio' : 'pódios'} (top 3) de ciclistas teus, em ${NRACES} provas` };
 const top5N = sc(1);
-const top5 = { id: 'top5', n: top5N, text: `Pelo menos ${top5N} ${top5N === 1 ? 'resultado' : 'resultados'} de ciclistas teus no top 5 de uma prova` };
+const top5 = { id: 'top5', n: top5N, text: `Pelo menos ${top5N} ${top5N === 1 ? 'resultado' : 'resultados'} de ciclistas teus no top 5 de uma prova (são ${NRACES} provas)` };
 
 // Dois objetivos por época, conforme a posição `k` da equipa na força (1–10) e o nível escolhido para cada um.
 export function makeObjectives(k, levels = {}) {

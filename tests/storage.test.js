@@ -65,3 +65,30 @@ test('loadStatus distingue gravação antiga, ausente e corrompida', async () =>
   expect(r.outdated).toBe(false);
   expect(r.game.version).toBe(GAME_VERSION);
 });
+
+test('várias gravações: ranhuras separadas, listadas da mais recente e apagáveis', async () => {
+  const st = createStorage(memoria());
+  const a = startGame(1);
+  const b = startGame(2, 'T5');
+  await st.saveGame(a, 'a');
+  await new Promise((r) => setTimeout(r, 5));
+  await st.saveGame(b, 'b');
+  expect((await st.loadGame('a')).seed).toBe(1);
+  expect((await st.loadGame('b')).playerTeamId).toBe('T5');
+  const l = await st.listSaves();
+  expect(l.map((x) => x.id)).toEqual(['b', 'a']);
+  await st.clearGame('b');
+  expect((await st.listSaves()).map((x) => x.id)).toEqual(['a']);
+  expect(await st.loadGame('b')).toBeNull();
+});
+
+test('a gravação antiga (ranhura main) aparece na lista e uma de outra versão vem como outdated', async () => {
+  const b = memoria();
+  const st = createStorage(b);
+  b.data.set(KEY, JSON.stringify(startGame(1)));
+  b.data.set(KEY + ':velho', JSON.stringify({ ...startGame(1), version: 1 }));
+  b.data.set('pedal-manager:saves', JSON.stringify({ velho: 5 }));
+  const l = await st.listSaves();
+  expect(l.find((x) => x.id === 'main').game.seed).toBe(1);
+  expect(l.find((x) => x.id === 'velho')).toMatchObject({ game: null, outdated: true });
+});

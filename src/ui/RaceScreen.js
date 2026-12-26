@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, ScrollView, StyleSheet, Platform, StatusBar } from 'react-native';
 import { groups as getGroups, results, isFinished } from '../engine';
-import { createSession, setPlayer, tick, resume, simulateRace, PLAYER_TEAM } from './session';
+import { createSession, setPlayer, tick, resume, simulateRace } from './session';
 import { raceField, raceSeed } from '../game';
 import { courseById } from '../courses2026';
 import Profile from './Profile';
@@ -27,9 +27,11 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
       seed: raceSeed(game, raceIndex),
       course: courseById(game.calendar[raceIndex].courseId),
       field: raceField(game, raceIndex, lineup),
+      playerTeamId: game.playerTeamId,
     });
   }
   const s = session.current;
+  const PLAYER_TEAM = s.playerTeamId;
   const [, setVersion] = useState(0);
   const [speed, setSpeed] = useState(1);
   const [mode, setMode] = useState('importante');

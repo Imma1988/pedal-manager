@@ -6,7 +6,7 @@ import { raceField, raceSeed } from '../../src/game';
 // Corre a prova `index` do calendário do jogo até ao fim (sem ordens do jogador) e devolve o estado final da corrida.
 export function playRace(game, index) {
   const course = courseById(game.calendar[index].courseId);
-  const s = createSession({ seed: raceSeed(game, index), course, field: raceField(game, index) });
+  const s = createSession({ seed: raceSeed(game, index), course, field: raceField(game, index), playerTeamId: game.playerTeamId });
   let guard = 0;
   while (!isFinished(s.state)) {
     tick(s);

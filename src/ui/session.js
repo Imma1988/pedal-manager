@@ -10,11 +10,12 @@ const ATTACK_NEAR_SEC = 90; // só interessa parar por um ataque de quem está p
 
 // `field` ({teams, riders}) permite jogar com o plantel de um jogo guardado (com forma/fadiga/moral);
 // sem ele, gera-se um novo a partir de `fieldSeed`.
-export function createSession({ seed = 1, fieldSeed = 1, course = sampleClassic, field: given } = {}) {
-  const field = given ?? generateField(fieldSeed, PLAYER_TEAM);
+export function createSession({ seed = 1, fieldSeed = 1, course = sampleClassic, field: given, playerTeamId = PLAYER_TEAM } = {}) {
+  const field = given ?? generateField(fieldSeed, playerTeamId);
   return {
     field,
-    state: createRace({ course, riders: field.riders, playerTeamId: PLAYER_TEAM, seed }),
+    playerTeamId,
+    state: createRace({ course, riders: field.riders, playerTeamId, seed }),
     player: { leader: 'seguir', gregarios: 'proteger', effort: 'normal' },
     moments: keyMoments(course),
     nextMoment: 0,
@@ -36,11 +37,11 @@ export function resume(session) {
 function playerOrders(session) {
   const riders = {};
   for (const r of session.state.riders) {
-    if (r.teamId !== PLAYER_TEAM || r.finished) continue;
+    if (r.teamId !== session.playerTeamId || r.finished) continue;
     if (r.role === 'lider') riders[r.id] = session.player.leader;
     else if (r.role === 'gregario') riders[r.id] = session.player.gregarios;
   }
-  return { riders, teams: { [PLAYER_TEAM]: { effort: session.player.effort } } };
+  return { riders, teams: { [session.playerTeamId]: { effort: session.player.effort } } };
 }
 
 // Avança 1 km. Devolve os eventos novos. Pausa ao atingir um momento-chave.
@@ -49,12 +50,12 @@ export function tick(session) {
   const riders = {};
   const teams = {};
   const starting = []; // líderes rivais, perto do meu líder, que vão começar a atacar neste km
-  const myLeader = session.state.riders.find((r) => r.teamId === PLAYER_TEAM && r.role === 'lider');
+  const myLeader = session.state.riders.find((r) => r.teamId === session.playerTeamId && r.role === 'lider');
   for (const t of session.field.teams) {
-    const o = t.id === PLAYER_TEAM ? playerOrders(session) : aiOrders(session.state, t.id);
+    const o = t.id === session.playerTeamId ? playerOrders(session) : aiOrders(session.state, t.id);
     Object.assign(riders, o.riders);
     Object.assign(teams, o.teams);
-    if (t.id === PLAYER_TEAM) continue;
+    if (t.id === session.playerTeamId) continue;
     for (const [id, order] of Object.entries(o.riders ?? {})) {
       const r = session.state.riders.find((x) => x.id === id);
       if (order === 'atacar' && r && r.role === 'lider' && r.order !== 'atacar' && (!myLeader || Math.abs(r.timeSec - myLeader.timeSec) <= ATTACK_NEAR_SEC)) starting.push({ r, team: t.name });

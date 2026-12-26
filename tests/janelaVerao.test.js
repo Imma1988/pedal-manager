@@ -1,5 +1,5 @@
 import { startGame, startSeason, finishRace, newSeason } from '../src/game';
-import { buyRider, sellRider, renewRider, activeSquad, squadProblems, SQUAD_MIN, SQUAD_MAX, FREE_TEAM } from '../src/market';
+import { renewAll, buyRider, sellRider, renewRider, activeSquad, squadProblems, SQUAD_MIN, SQUAD_MAX, FREE_TEAM } from '../src/market';
 import { marketModel } from '../src/ui/viewmodel';
 import { COURSES2026 } from '../src/courses2026';
 import { playRace } from './helpers/playRace';
@@ -98,3 +98,16 @@ test('janela de verão: no máximo 1 compra por rival', () => {
   for (const n of Object.values(porEquipa)) expect(n).toBeLessThanOrEqual(1);
   expect(COURSES2026.length).toBe(21);
 }, 240000);
+
+test('2027 (calendário oficial): San Sebastián é a 31 de julho e a janela abre na mesma depois dela', () => {
+  let g = startSeason(startGame(3), 'normal');
+  for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+  g = startSeason(renewAll(newSeason(g)), 'normal');
+  expect(g.calendar.find((c) => c.courseId === 'san-sebastian').date).toBe('2027-07-31');
+  g = upTo(g, 'san-sebastian');
+  expect(g.date).toBe('2027-07-31');
+  expect(g.summer.open).toBe(true);
+  const i = g.calendar.findIndex((c) => c.courseId === 'cyclassics-hamburg');
+  g = finishRace(g, i, playRace(g, i));
+  expect(g.summer.open).toBe(false);
+}, 400000);
