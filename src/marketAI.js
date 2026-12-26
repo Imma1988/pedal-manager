@@ -77,8 +77,8 @@ function fill(g, team, ctx) {
   }
 }
 
-function buys(g, team, ctx, report, protectedIds, moved) {
-  for (let n = 0; n < MAX_BUYS; n++) {
+function buys(g, team, ctx, report, protectedIds, moved, maxBuys = MAX_BUYS) {
+  for (let n = 0; n < maxBuys; n++) {
     const squad = activeSquad(g, team.id);
     if (squad.length >= ROSTER_MAX) return;
     const th = squad.map(topAttr).sort((a, b) => b - a)[6] ?? 0;
@@ -107,7 +107,9 @@ function buys(g, team, ctx, report, protectedIds, moved) {
   }
 }
 
-export function rivalRound(game) {
+// `summer: true`: ronda curta de agosto, só compras (no máximo 1 por rival), sem resolver contratos nem completar plantéis.
+// `g.movedIds` guarda quem já mudou de equipa no ano civil (inverno + verão): ninguém muda duas vezes.
+export function rivalRound(game, { summer = false } = {}) {
   const g = clone(game);
   const report = { rivals: [] };
   const ranks = strengthRanks(g.teams, g.riders);
@@ -115,7 +117,7 @@ export function rivalRound(game) {
   const order = g.teams.filter((t) => t.id !== g.playerTeamId).map((t) => ({ t, k: nextFloat(rngFor(g.seed, g.season, t.id, 'ordem')) })).sort((a, b) => a.k - b.k).map((x) => x.t);
   const spent = {};
   // Líderes do início da ronda ficam protegidos durante toda a ronda, mesmo que uma contratação os destrone.
-  const moved = new Set();
+  const moved = new Set(summer ? game.movedIds ?? [] : []);
   const protectedIds = new Set(order.map((t) => teamLeaderId(g.riders.filter((r) => r.teamId === t.id))));
   const ctx = {
     left: (id) => r2(spent[id].avail - spent[id].used),
@@ -124,6 +126,17 @@ export function rivalRound(game) {
     },
   };
 
+  if (summer) {
+    for (const team of order) {
+      const income = budgetForRank(ranks[team.id]);
+      spent[team.id] = { avail: r2(income - payroll(activeSquad(g, team.id)) + (team.reserve ?? 0)), used: 0 };
+      buys(g, team, ctx, report, protectedIds, moved, 1);
+      team.reserve = Math.max(0, ctx.left(team.id));
+    }
+    g.movedIds = [...moved];
+    report.rivals.sort((a, b) => b.price - a.price);
+    return { game: g, report };
+  }
   for (const team of order) {
     const leader = teamLeaderId(g.riders.filter((r) => r.teamId === team.id));
     for (const r of g.riders.filter((x) => x.teamId === team.id && isExpired(x, g.season))) {
@@ -150,6 +163,7 @@ export function rivalRound(game) {
     fill(g, team, ctx);
     team.reserve = Math.max(0, ctx.left(team.id));
   }
+  g.movedIds = [...moved];
   report.rivals.sort((a, b) => b.price - a.price);
   return { game: g, report };
 }

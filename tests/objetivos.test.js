@@ -7,16 +7,16 @@ const vazio = { positions: [], progress: { gains: [], injuries: [] }, prize: 0 }
 // Fim de época sem resultados (equipa em 9.º por desempate) com contadores à medida.
 const fim = (g, finance) => ({ ...g, calendar: g.calendar.map((c) => ({ ...c, done: true, result: vazio })), finance: { ...g.finance, ...finance } });
 
-test('versão 6', () => {
-  expect(GAME_VERSION).toBe(6);
-  expect(pre().version).toBe(6);
+test('versão 7', () => {
+  expect(GAME_VERSION).toBe(7);
+  expect(pre().version).toBe(7);
   expect(pre().finance.top5).toBe(0);
 });
 
 test('startSeason sem níveis dá objetivos normais e o balanço coincide com o do passo 3', () => {
   const g = startSeason(pre(), 'basico');
   expect(g.finance.objectives.map((o) => o.level)).toEqual(['normal', 'normal']);
-  for (const [wins, rank] of [[2, 1], [0, 9]]) {
+  for (const [wins, rank] of [[5, 1], [0, 9]]) {
     const f = fim(g, { wins, podiums: 0, top5: 0, objectives: makeObjectives(1) });
     const p = previewSeasonEnd(f);
     expect(p.reputationAfter).toBe(nextReputation(70, p.count));
@@ -46,7 +46,7 @@ test('ambicioso falhado desce mais que normal falhado; seguro falhado desce meno
 
 test('previewSeasonEnd devolve nível, cumprido e efeitos', () => {
   const g = startSeason(pre(), 'basico');
-  const p = previewSeasonEnd(fim(g, { wins: 3, podiums: 0, top5: 0, objectives: makeObjectives(1, { top: 'seguro', result: 'ambicioso' }) }));
+  const p = previewSeasonEnd(fim(g, { wins: 20, podiums: 0, top5: 0, objectives: makeObjectives(1, { top: 'seguro', result: 'ambicioso' }) }));
   expect(p.objectives.map((o) => [o.level, o.met])).toEqual([['seguro', false], ['ambicioso', true]]);
   expect(p.effects.bonus).toBe(3.5);
   expect(p.bonus).toBe(3.5);
@@ -54,7 +54,7 @@ test('previewSeasonEnd devolve nível, cumprido e efeitos', () => {
 
 test('newSeason soma o bónus à reserva e guarda-o em lastSeason', () => {
   const g = startSeason(pre(), 'basico');
-  const f = fim(g, { wins: 3, podiums: 3, top5: 3, reserve: 10, objectives: makeObjectives(1, { top: 'normal', result: 'ambicioso' }) });
+  const f = fim(g, { wins: 20, podiums: 20, top5: 20, reserve: 10, objectives: makeObjectives(1, { top: 'normal', result: 'ambicioso' }) });
   const antes = f.finance.reserve;
   const p = previewSeasonEnd(f);
   const n = newSeason(f);

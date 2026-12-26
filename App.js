@@ -18,7 +18,7 @@ import { buyRider, sellRider, renewRider } from './src/market';
 import DashboardScreen from './src/ui/DashboardScreen';
 import ResultScreen from './src/ui/ResultScreen';
 import SeasonEndScreen from './src/ui/SeasonEndScreen';
-import { startGame, startSeason, acceptOffer, finishRace, newSeason, isSeasonOver, currentRace } from './src/game';
+import { startGame, startSeason, acceptOffer, finishRace, newSeason, isSeasonOver, currentRace, closeSummer } from './src/game';
 import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, offersModel, marketModel, calendarModel, standingsModel, financeModel } from './src/ui/viewmodel';
 import { saveGame, loadStatus } from './src/ui/storage';
 
@@ -142,7 +142,7 @@ export default function App() {
         onToggle={(id) => upd(toggleSelection(screen.selection, id, blocked))}
         onLeader={(id) => upd(setLeader(screen.selection, id, blocked))}
         onSuggest={() => upd(initialSelection(game, screen.index))}
-        onStart={() => setScreen({ name: 'race', index: screen.index, lineup: screen.selection })}
+        onStart={() => { const fechado = closeSummer(game); if (fechado !== game) persist(fechado); setScreen({ name: 'race', index: screen.index, lineup: screen.selection }); }}
         onBack={() => setScreen({ name: 'briefing', index: screen.index })}
       />
     );

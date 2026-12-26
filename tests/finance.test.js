@@ -1,3 +1,4 @@
+import { COURSES2026 } from '../src/courses2026';
 import { buildRiders, TEAMS2026 } from '../src/data/teams2026';
 import { TRAINING_LEVELS, salaryOf, payroll, teamStrength, strengthRanks, budgetForRank, prizeFor, makeObjectives, evaluateObjectives, nextBudget, nextReputation, isDismissed, affordableLevels, coachOffers, OBJECTIVE_LEVELS, LEVEL_EFFECT, objectiveOptions, objectiveEffects } from '../src/finance';
 
@@ -31,28 +32,31 @@ test('força e ranking das equipas', () => {
   expect(Object.values(ranks).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(teamStrength(of('T0'))).toBeGreaterThan(teamStrength(of('T8')));
 });
+// O calendário tem 21 provas: prémios escalam com 8/N e as contagens dos objetivos com N/8.
+const K = COURSES2026.length / 8;
+const sc = (n) => Math.max(1, Math.round(n * K));
 test('orçamento e prémios', () => {
   expect(budgetForRank(1)).toBe(24);
   expect(budgetForRank(10)).toBeCloseTo(9.6, 5);
-  expect(prizeFor(1)).toBe(1);
-  expect(prizeFor(10)).toBe(0.05);
+  expect(prizeFor(1)).toBeCloseTo(1 / K, 10);
+  expect(prizeFor(10)).toBeCloseTo(0.05 / K, 10);
   expect(prizeFor(11)).toBe(0);
 });
 test('objetivos por força da equipa', () => {
   const [a, b] = makeObjectives(1);
   expect(a).toMatchObject({ id: 'top', n: 2 });
-  expect(b).toMatchObject({ id: 'wins', n: 2 });
-  expect(makeObjectives(3).map((o) => [o.id, o.n])).toEqual([['top', 4], ['wins', 1]]);
-  expect(makeObjectives(8).map((o) => [o.id, o.n])).toEqual([['top', 9], ['podium', 1]]);
+  expect(b).toMatchObject({ id: 'wins', n: sc(2) });
+  expect(makeObjectives(3).map((o) => [o.id, o.n])).toEqual([['top', 4], ['wins', sc(1)]]);
+  expect(makeObjectives(8).map((o) => [o.id, o.n])).toEqual([['top', 9], ['podium', sc(1)]]);
   expect(makeObjectives(10)[0].n).toBe(10);
   for (const o of makeObjectives(1)) expect(o.text.length).toBeGreaterThan(5);
 });
 test('avaliação dos objetivos (0, 1 e 2)', () => {
   const o = makeObjectives(1);
-  expect(evaluateObjectives(o, { teamRank: 1, wins: 3, podiums: 5 })).toEqual({ met: [true, true], count: 2 });
-  expect(evaluateObjectives(o, { teamRank: 2, wins: 1, podiums: 5 })).toEqual({ met: [true, false], count: 1 });
+  expect(evaluateObjectives(o, { teamRank: 1, wins: 20, podiums: 25 })).toEqual({ met: [true, true], count: 2 });
+  expect(evaluateObjectives(o, { teamRank: 2, wins: 1, podiums: 25 })).toEqual({ met: [true, false], count: 1 });
   expect(evaluateObjectives(o, { teamRank: 5, wins: 0, podiums: 0 }).count).toBe(0);
-  expect(evaluateObjectives(makeObjectives(8), { teamRank: 9, wins: 0, podiums: 1 }).count).toBe(2);
+  expect(evaluateObjectives(makeObjectives(8), { teamRank: 9, wins: 0, podiums: sc(1) }).count).toBe(2);
 });
 test('orçamento seguinte, reputação e despedimento', () => {
   expect(nextBudget(24, 2)).toBeCloseTo(27.6, 5);
@@ -126,9 +130,9 @@ describe('níveis de objetivo', () => {
   });
   test('resultado: k=1 vitórias 1/2/3; k=4 pódio/1 vitória/2 vitórias; k=8 top 5/pódio/vitória', () => {
     const res = (k, level) => ids([makeObjectives(k, { top: 'normal', result: level })[1]])[0];
-    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(1, l))).toEqual([['wins', 1], ['wins', 2], ['wins', 3]]);
-    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(4, l))).toEqual([['podium', 1], ['wins', 1], ['wins', 2]]);
-    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(8, l))).toEqual([['top5', 1], ['podium', 1], ['wins', 1]]);
+    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(1, l))).toEqual([['wins', sc(1)], ['wins', sc(2)], ['wins', sc(3)]]);
+    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(4, l))).toEqual([['podium', sc(1)], ['wins', sc(1)], ['wins', sc(2)]]);
+    expect(['seguro', 'normal', 'ambicioso'].map((l) => res(8, l))).toEqual([['top5', sc(1)], ['podium', sc(1)], ['wins', sc(1)]]);
   });
   test('nível inválido cai em normal', () => {
     expect(makeObjectives(3, { top: 'turbo', result: undefined })).toEqual(makeObjectives(3));
@@ -150,7 +154,7 @@ describe('níveis de objetivo', () => {
   });
   test('evaluateObjectives avalia top5', () => {
     const o = makeObjectives(8, { top: 'normal', result: 'seguro' });
-    expect(evaluateObjectives(o, { teamRank: 9, wins: 0, podiums: 0, top5: 1 })).toEqual({ met: [true, true], count: 2 });
+    expect(evaluateObjectives(o, { teamRank: 9, wins: 0, podiums: 0, top5: sc(1) })).toEqual({ met: [true, true], count: 2 });
     expect(evaluateObjectives(o, { teamRank: 9, wins: 0, podiums: 0, top5: 0 }).met).toEqual([true, false]);
   });
   test('tudo normal equivale a nextReputation/nextBudget', () => {

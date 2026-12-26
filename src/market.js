@@ -47,13 +47,21 @@ export function squadProblems(riders) {
 
 export const marketBudget = (game) => r2(game.finance.reserve + game.finance.budget - payroll(activeSquad(game)));
 
-const open = (game) => game.finance.preseason && !game.finance.dismissed;
+export const SUMMER_MOVES = 2; // compras + vendas do jogador na janela de verão (estimativa de jogo)
+const winterOpen = (game) => game.finance.preseason && !game.finance.dismissed;
+export const summerOpen = (game) => !!game.summer?.open && !game.finance.preseason && !game.finance.dismissed;
+const open = (game) => winterOpen(game) || summerOpen(game);
+// Em agosto o jogador só pode fazer 2 compras/vendas (renovar não conta: não há contratos por renovar).
+const summerFull = (game) => summerOpen(game) && game.summer.moves >= SUMMER_MOVES;
+const countSummer = (g) => {
+  if (summerOpen(g)) g.summer = { ...g.summer, moves: g.summer.moves + 1 };
+};
 const move = (g, kind, name, price) => {
   g.pendingMoves = [...(g.pendingMoves ?? []), { kind, name, price }];
 };
 
 export function buyRider(game, riderId, years = 2) {
-  if (!open(game) || ![1, 2, 3].includes(years)) return game;
+  if (!open(game) || summerFull(game) || ![1, 2, 3].includes(years)) return game;
   const rider = game.riders.find((r) => r.id === riderId);
   if (!rider || rider.teamId === game.playerTeamId) return game;
   const fromFree = rider.teamId === FREE_TEAM;
@@ -75,11 +83,12 @@ export function buyRider(game, riderId, years = 2) {
   bought.teamId = g.playerTeamId;
   bought.contractEnd = g.season + years - 1;
   move(g, 'in', bought.name, price);
+  countSummer(g);
   return g;
 }
 
 export function sellRider(game, riderId) {
-  if (!open(game)) return game;
+  if (!open(game) || summerFull(game)) return game;
   const squad = activeSquad(game);
   const rider = squad.find((r) => r.id === riderId);
   if (!rider || squadProblems(squad.filter((r) => r.id !== riderId)).length) return game;
@@ -90,6 +99,7 @@ export function sellRider(game, riderId) {
   team.riderIds = team.riderIds.filter((id) => id !== riderId);
   g.riders.find((r) => r.id === riderId).teamId = FREE_TEAM;
   move(g, 'out', rider.name, value);
+  countSummer(g);
   return g;
 }
 

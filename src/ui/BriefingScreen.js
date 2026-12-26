@@ -15,7 +15,7 @@ export default function BriefingScreen({ model, onStart, onBack }) {
   return (
     <Screen
       title={model.name}
-      subtitle={`Prova ${model.index + 1} de ${model.total}`}
+      subtitle={`${model.dateLabel} · Prova ${model.index + 1} de ${model.total}`}
       right={<TextButton label="Voltar" onPress={onBack} />}
       footer={<Button label="Escolher equipa" onPress={onStart} />}
     >
@@ -29,6 +29,7 @@ export default function BriefingScreen({ model, onStart, onBack }) {
           ))}
         </View>
         <Profile course={model.course} km={0} groups={[]} myGroupIndex={-1} />
+        <Text style={styles.note}>{model.dataNote}</Text>
       </Section>
       <Section title="Onde se decide">
         {model.moments.map((m) => (

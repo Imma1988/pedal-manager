@@ -1,3 +1,5 @@
+import { COURSES2026 } from '../src/courses2026';
+import { RACE_DATES, daysBetween } from '../src/calendar';
 import { renewAll } from '../src/market';
 import { startGame, startSeason, availableBudget, acceptOffer, currentRace, raceField, raceSeed, finishRace, standings, isSeasonOver, newSeason, playerSuggestion, POINTS, FATIGUE } from '../src/game';
 import { playRace } from './helpers/playRace';
@@ -9,9 +11,9 @@ test('startGame é determinista e serializável', () => {
   const a = startGame(5);
   expect(startGame(5)).toEqual(a);
   expect(JSON.parse(JSON.stringify(a))).toEqual(a);
-  expect(a.calendar).toHaveLength(8);
-  expect(a.calendar[0].courseId).toBe('strade-bianche');
-  expect(a.version).toBe(6);
+  expect(a.calendar).toHaveLength(COURSES2026.length);
+  expect(a.calendar[0].courseId).toBe('cadel-evans-great-ocean-road');
+  expect(a.version).toBe(7);
   expect(a.riders).toHaveLength(200);
   expect(a.teams[0].name).toBe('UAE Team Emirates');
   for (const t of a.teams) expect(t.riderIds).toHaveLength(20);
@@ -27,7 +29,7 @@ test('currentRace devolve a primeira prova por fazer e raceField o plantel do jo
   const g = begin(1);
   const r = currentRace(g);
   expect(r.index).toBe(0);
-  expect(r.course.id).toBe('strade-bianche');
+  expect(r.course.id).toBe('cadel-evans-great-ocean-road');
   expect(r.seed).toBe(raceSeed(g, 0));
   const f = raceField(g, 0);
   expect(f.riders).toHaveLength(70);
@@ -51,8 +53,9 @@ test('raceField usa a convocatória válida do jogador e recorre à sugestão se
   expect(f2.riders.filter((r) => r.teamId === 'T0').map((r) => r.id).sort()).toEqual([...sug.riderIds].sort());
 });
 
-test('quem não corre recupera: a fadiga baixa para metade', () => {
+test('quem não corre recupera: 14 dias de intervalo baixam a fadiga para metade', () => {
   const g = begin(1);
+  g.date = '2026-01-18'; // 14 dias antes da 1.ª prova (1 fev)
   const fora = g.riders.find((r) => r.teamId === 'T0' && !playerSuggestion(g, 0).riderIds.includes(r.id));
   fora.fadiga = 40;
   const g2 = finishRace(g, 0, playRace(g, 0));
@@ -110,10 +113,10 @@ test('a fadiga sobe para todos (rivais incluídos) e fica limitada', () => {
   }
 });
 
-test('depois de 8 corridas seguidas ninguém fica inutilizável e a época acaba', () => {
+test('depois de todas as corridas seguidas ninguém fica inutilizável e a época acaba', () => {
   let g = begin(4);
   let piorMedia = 0;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < COURSES2026.length; i++) {
     g = finishRace(g, i, playRace(g, i));
     piorMedia = Math.max(piorMedia, media(g));
     for (const r of g.riders) expect(r.fadiga).toBeLessThanOrEqual(FATIGUE.max);
@@ -154,7 +157,7 @@ describe('treino, lesões e reforma no jogo', () => {
   const { allRiders } = require('../src/game');
   test('startGame v6 traz os campos de progressão', () => {
     const g = startGame(1);
-    expect(g.version).toBe(6);
+    expect(g.version).toBe(7);
     expect(g.retired).toEqual([]);
     for (const r of g.riders) {
       expect(r).toMatchObject({ foco: 'auto', lesao: 0 });
@@ -171,10 +174,11 @@ describe('treino, lesões e reforma no jogo', () => {
     expect(lesionados.length).toBeGreaterThan(0);
     expect(g2.calendar[0].result.progress.injuries.length).toBe(lesionados.length);
     const mine = g2.riders.find((r) => r.id === playerSuggestion(g2, 1).leaderId);
-    mine.lesao = 2;
+    mine.lesao = 30;
     expect(playerSuggestion(g2, 1).riderIds).not.toContain(mine.id);
     const g3 = finishRace(g2, 1, playRace(g2, 1));
-    expect(g3.riders.find((r) => r.id === mine.id).lesao).toBe(1);
+    // a lesão desce os dias que passam entre as duas provas
+    expect(g3.riders.find((r) => r.id === mine.id).lesao).toBe(30 - daysBetween(g2.calendar[0].date, g2.calendar[1].date));
     expect(g3.calendar[1].result.positions.some((p) => p.riderId === mine.id)).toBe(false);
   });
   test('um jovem com foco evolui ao longo das provas e o ganho fica registado', () => {
@@ -224,7 +228,7 @@ describe('finanças no jogo', () => {
   test('startGame traz as finanças iniciais da UAE', () => {
     const f = startGame(1).finance;
     expect(f).toMatchObject({ budget: 24, reserve: 0, level: 'normal', reputation: 70, preseason: true, dismissed: false, offers: [] });
-    expect(f.objectives.map((o) => [o.id, o.n])).toEqual([['top', 2], ['wins', 2]]);
+    expect(f.objectives.map((o) => [o.id, o.n])).toEqual([['top', 2], ['wins', 5]]);
   });
   test('finishRace antes da pré-época devolve o mesmo jogo', () => {
     const g = startGame(1);
@@ -284,7 +288,7 @@ describe('finanças no jogo', () => {
       g.finance.wins = wins;
       return newSeason(g);
     };
-    const dois = cenario(3);
+    const dois = cenario(5);
     expect(dois.finance.lastSeason.count).toBe(2);
     expect(dois.finance.reputation).toBe(80);
     expect(dois.finance.budget).toBeCloseTo(27.6, 2);
@@ -320,3 +324,56 @@ describe('finanças no jogo', () => {
     expect(raceField(ok, 0).riders.filter((r) => r.teamId === alvo.teamId)).toHaveLength(7);
   });
 });
+
+describe('calendário anual (datas)', () => {
+  test('o jogo começa a 1 de janeiro de 2026 e cada prova tem a sua data', () => {
+    const g = startGame(1);
+    expect(g.date).toBe('2026-01-01');
+    for (const c of g.calendar) expect(c.date).toBe(RACE_DATES[c.courseId]);
+  });
+
+  test('a nova época passa para 2027 e as provas mudam de ano', () => {
+    let g = begin(1);
+    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    g = newSeason(g);
+    expect(g.date).toBe('2027-01-01');
+    for (const c of g.calendar) expect(c.date.startsWith('2027-')).toBe(true);
+  });
+
+  test('depois do despedimento a pré-época do ano seguinte mantém propostas e data', () => {
+    let g = begin(1);
+    g = { ...g, finance: { ...g.finance, reputation: 5 } };
+    for (let i = 0; i < g.calendar.length; i++) g = finishRace(g, i, playRace(g, i));
+    g = newSeason(g);
+    expect(g.date).toBe('2027-01-01');
+    if (g.finance.dismissed) expect(g.finance.offers.length).toBeGreaterThan(0);
+  });
+});
+
+test('depois de uma prova a data avança e a moral/forma dos que correram mudam', () => {
+  const g = begin(1);
+  const g2 = finishRace(g, 0, playRace(g, 0));
+  expect(g2.date).toBe(g.calendar[0].date);
+  const mudaram = g2.riders.filter((r) => r.moral !== 50 || r.forma !== 70);
+  expect(mudaram.length).toBeGreaterThan(100);
+  for (const r of g2.riders) {
+    expect(r.forma).toBeGreaterThanOrEqual(30);
+    expect(r.forma).toBeLessThanOrEqual(100);
+    expect(r.moral).toBeGreaterThanOrEqual(0);
+    expect(r.moral).toBeLessThanOrEqual(100);
+  }
+});
+
+test('semana colada (25 mar–5 abr, 5 provas em 12 dias): há sempre uma sugestão com 7 elegíveis ou o aviso, sem lançar', () => {
+  let g = begin(2);
+  const ini = g.calendar.findIndex((c) => c.courseId === 'tour-of-bruges');
+  for (let i = 0; i < ini; i++) g = finishRace(g, i, playRace(g, i));
+  for (let i = ini; i < ini + 5; i++) {
+    const sug = playerSuggestion(g, i);
+    expect(sug.riderIds).toHaveLength(7);
+    expect(sug.riderIds.every((id) => g.riders.find((r) => r.id === id).lesao === 0)).toBe(true);
+    g = finishRace(g, i, playRace(g, i));
+  }
+  expect(g.calendar[ini + 4].courseId).toBe('ronde-van-vlaanderen');
+  expect(g.date).toBe('2026-04-05');
+}, 120000);

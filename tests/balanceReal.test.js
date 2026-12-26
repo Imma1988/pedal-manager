@@ -25,9 +25,8 @@ test('a equipa tem sempre alguém no top 10 na maioria das provas', () => {
   expect(ok).toBeGreaterThanOrEqual(7);
 });
 
-test('gregários à frente do líder: poucos, exceto em Strade Bianche e Roubaix (conhecido do motor)', () => {
-  for (const [id, m] of Object.entries(medidas)) {
-    if (id === 'paris-roubaix' || id === 'strade-bianche') continue;
-    expect([id, m.gregAhead <= 1.5]).toEqual([id, true]);
-  }
+test('gregários à frente do líder: poucos, exceto em provas de grupo/sprint e pavé (conhecido do motor)', () => {
+  const GRUPO = ['paris-roubaix', 'strade-bianche', 'cadel-evans-great-ocean-road', 'tour-of-bruges', 'copenhagen-sprint', 'cyclassics-hamburg', 'gp-quebec', 'gp-montreal', 'omloop-het-nieuwsblad'];
+  const fora = Object.entries(medidas).filter(([id, m]) => !GRUPO.includes(id) && m.gregAhead > 1.5).map(([id]) => id);
+  expect(fora).toEqual([]);
 });

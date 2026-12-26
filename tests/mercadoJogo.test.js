@@ -13,8 +13,8 @@ const toSeason2 = (seed = 4) => {
 
 test('jogo novo: contratos 1–3, reserva 0 nas equipas, versão 6', () => {
   const g = startGame(4);
-  expect(GAME_VERSION).toBe(6);
-  expect(g.version).toBe(6);
+  expect(GAME_VERSION).toBe(7);
+  expect(g.version).toBe(7);
   for (const r of g.riders) expect([1, 2, 3]).toContain(r.contractEnd);
   for (const t of g.teams) expect(t.reserve).toBe(0);
 });

@@ -1,6 +1,6 @@
 import { standings, currentRace, playerSuggestion, allRiders, availableBudget, previewSeasonEnd, POINTS } from '../game';
 import { TRAINING_LEVELS, affordableLevels, payroll, strengthRanks, salaryOf, objectiveOptions } from '../finance';
-import { FREE_TEAM, SQUAD_MAX, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
+import { FREE_TEAM, SQUAD_MAX, SUMMER_MOVES, summerOpen, activeSquad, buyRider, sellRider, freePrice, marketPrice, saleValue, isExpired, squadProblems, teamLeaderId, topAttr } from '../market';
 import { raceScore, suggestLineup, LINEUP_SIZE } from '../lineup';
 import { SPECIALTY, TYPES, ATTRS } from '../data/attributes';
 import { ageOf, focusAttr, potentialLabel } from '../progression';
@@ -8,6 +8,7 @@ import { isAvailable } from '../lineup';
 
 const ATTR_LABEL = { montanha: 'montanha', contrarrelogio: 'contrarrelógio', sprint: 'sprint', classicas: 'clássicas', resistencia: 'resistência', descida: 'descida' };
 import { courseById } from '../courses2026';
+import { daysBetween } from '../calendar';
 import { keyMoments, momentInfo } from '../course';
 
 // Modelos de vista: funções puras que preparam os dados de cada ecrã (testáveis em Node, sem React).
@@ -20,6 +21,11 @@ function financeBrief(game, teamRank) {
   return { budget: f.budget, reserve: f.reserve, reputation: f.reputation, objectives: f.objectives.map((o) => ({ text: o.text, level: o.level ?? 'normal', progress: progress(o) })) };
 }
 
+const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+// '2026-03-21' → '21 mar 2026'; o mês por extenso para os cabeçalhos do calendário.
+export const monthOf = (iso) => MONTHS[+iso.slice(5, 7) - 1];
+export const dateLabel = (iso) => `${+iso.slice(8, 10)} ${monthOf(iso).slice(0, 3)} ${iso.slice(0, 4)}`;
+
 export function dashboardModel(game) {
   const st = standings(game);
   const race = currentRace(game);
@@ -28,7 +34,8 @@ export function dashboardModel(game) {
   const names = teamName(game);
   return {
     season: game.season,
-    nextRace: race ? { id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length } : null,
+    today: dateLabel(game.date),
+    nextRace: race ? { id: race.course.id, name: race.course.name, km: race.course.totalKm, course: race.course, index: race.index, total: game.calendar.length, date: dateLabel(game.calendar[race.index].date), daysTo: Math.max(0, daysBetween(game.date, game.calendar[race.index].date)) } : null,
     report: game.report && game.calendar.every((c) => !c.done) ? seasonReport(game, names) : null,
     finance: financeBrief(game, mineIdx + 1),
     marketReport: game.marketReport ?? null,
@@ -98,6 +105,13 @@ export function seasonEndModel(game) {
   };
 }
 
+// Nota de proveniência dos dados do percurso (spec do calendário anual): oficial, secundária e campos estimados.
+function dataNoteOf(course) {
+  const base = course.fonte === 'secundária' ? 'Percurso baseado em fontes secundárias (a organização ainda não publicou o detalhe de 2026).' : 'Percurso baseado nos dados oficiais da organização.';
+  const est = course.estimatedFields?.length ? ` Estimado no jogo: ${course.estimatedFields.join('; ')}.` : '';
+  return base + est;
+}
+
 // Resumo antes da corrida: números do percurso, momentos-chave e favoritos rivais.
 // Favoritos: os líderes que cada equipa rival convocaria para esta prova (melhor pontuação para a prova).
 export function briefingModel(game, index) {
@@ -120,6 +134,8 @@ export function briefingModel(game, index) {
   return {
     name: course.name,
     km: course.totalKm,
+    dateLabel: dateLabel(game.calendar[index].date),
+    dataNote: dataNoteOf(course),
     index,
     total: game.calendar.length,
     course,
@@ -252,7 +268,9 @@ export function marketModel(game) {
   const free = game.riders.filter((r) => r.teamId === FREE_TEAM);
   return {
     season,
-    open: game.finance.preseason && !game.finance.dismissed,
+    open: (game.finance.preseason && !game.finance.dismissed) || summerOpen(game),
+    window: game.finance.preseason ? (game.finance.dismissed ? null : 'inverno') : summerOpen(game) ? 'verão' : null,
+    movesLeft: summerOpen(game) ? Math.max(0, SUMMER_MOVES - game.summer.moves) : null,
     reserve,
     available: availableBudget(game),
     squadSize: active.length,
@@ -286,7 +304,7 @@ export function calendarModel(game) {
     const pos = c.done ? c.result.positions : [];
     const win = pos.find((p) => p.position === 1);
     const mine = pos.filter((p) => p.teamId === game.playerTeamId).map((p) => p.position);
-    return { index, name: course.name, km: course.totalKm, done: c.done, next: index === next, winner: win ? riders.get(win.riderId)?.name ?? null : null, myBest: mine.length ? Math.min(...mine) : null };
+    return { index, date: c.date, dateLabel: dateLabel(c.date), month: `${monthOf(c.date)} ${c.date.slice(0, 4)}`, fonte: course.fonte, name: course.name, km: course.totalKm, done: c.done, next: index === next, winner: win ? riders.get(win.riderId)?.name ?? null : null, myBest: mine.length ? Math.min(...mine) : null };
   });
 }
 

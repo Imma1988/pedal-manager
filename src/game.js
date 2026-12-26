@@ -7,9 +7,11 @@ import { activeSquad, contractYears, squadProblems } from './market';
 import { rivalRound, releaseExpired } from './marketAI';
 import { COURSES2026, courseById } from './courses2026';
 import { results } from './engine';
+import { RACE_DATES, WINDOWS, yearOf, shiftYear, daysBetween } from './calendar';
+import { restDays, afterRace, INJURY_DAYS_PER_RACE } from './condition';
 
 // Lógica da época: estado do jogo num único objeto JSON. Sem React; tudo puro (nenhuma função muta os argumentos).
-export const GAME_VERSION = 6;
+export const GAME_VERSION = 7;
 export const PLAYER_TEAM_ID = 'T0';
 export const POINTS = [25, 20, 16, 13, 11, 9, 7, 5, 3, 1];
 // Fadiga nova = fadiga antiga × carry + perSpent × desgaste da corrida (`spent` do motor, ~60–150 por prova); nunca passa de max.
@@ -26,11 +28,13 @@ export function startGame(seed) {
     version: GAME_VERSION,
     seed,
     season: 1,
+    date: `${yearOf(1)}-01-01`,
     playerTeamId: PLAYER_TEAM_ID,
     teams: TEAMS2026.map((t) => ({ id: t.id, name: t.name, riderIds: riders.filter((r) => r.teamId === t.id).map((r) => r.id), reserve: 0 })),
     riders,
     pendingMoves: [],
     marketReport: null,
+    summer: { open: false, moves: 0 },
     retired: [],
     finance: {
       budget: budgetForRank(rank),
@@ -48,7 +52,7 @@ export function startGame(seed) {
       seasonPrize: 0,
       lastSeason: null,
     },
-    calendar: COURSES2026.map((c) => ({ courseId: c.id, done: false, result: null })),
+    calendar: COURSES2026.map((c) => ({ courseId: c.id, date: RACE_DATES[c.id], done: false, result: null })),
   };
 }
 
@@ -121,22 +125,26 @@ export function finishRace(game, index, raceState) {
   const g = clone(game);
   const lvl = TRAINING_LEVELS[g.finance.level];
   const spent = new Map(raceState.riders.map((r) => [r.id, r.spent ?? 0]));
-  for (const r of g.riders) {
-    const carry = r.teamId === g.playerTeamId ? lvl.carry : FATIGUE.carry;
-    r.fadiga = clamp(Math.round(r.fadiga * carry + FATIGUE.perSpent * (spent.get(r.id) ?? 0)), 0, FATIGUE.max);
-  }
-  // Lesões: as que já havia descem uma prova; depois as quedas desta prova; depois o treino (quem correu treina a metade).
   const raced = new Set(raceState.riders.map((r) => r.id));
-  for (const r of g.riders) if (r.lesao > 0) r.lesao -= 1;
+  const positions = results(raceState).map((p) => ({ riderId: p.riderId, teamId: p.teamId, position: p.position, timeSec: p.timeSec }));
+  const posOf = new Map(positions.map((p) => [p.riderId, p.position]));
+  // Dias desde a prova anterior: recuperação, forma, moral e lesões (em dias); depois o efeito desta corrida.
+  const days = Math.max(0, daysBetween(g.date, g.calendar[index].date));
+  g.riders = g.riders.map((r) => {
+    const mine = r.teamId === g.playerTeamId;
+    const rested = restDays(r, days, { carry: mine ? lvl.carry : FATIGUE.carry });
+    return afterRace(rested, { spent: spent.get(r.id) ?? 0, position: posOf.get(r.id) ?? null, raced: raced.has(r.id) });
+  });
+  g.date = g.calendar[index].date;
+  // Lesões novas desta prova (em dias); depois o treino (quem correu treina a metade).
   const injuries = injuriesFromLog(raceState.log ?? [], raceSeed(game, index)).filter((x) => raced.has(x.riderId));
-  for (const x of injuries) g.riders.find((r) => r.id === x.riderId).lesao = x.races;
+  for (const x of injuries) g.riders.find((r) => r.id === x.riderId).lesao = x.races * INJURY_DAYS_PER_RACE;
   const gains = [];
   g.riders = g.riders.map((r) => {
     const t = trainRider(r, g.season, raced.has(r.id), r.teamId === g.playerTeamId ? lvl.rate : 1);
     for (const a of ATTRS) if (t.attrs[a] > r.attrs[a]) gains.push({ riderId: r.id, attr: a, from: r.attrs[a], to: t.attrs[a] });
     return t;
   });
-  const positions = results(raceState).map((p) => ({ riderId: p.riderId, teamId: p.teamId, position: p.position, timeSec: p.timeSec }));
   const mine = positions.filter((p) => p.teamId === g.playerTeamId);
   const prize = Math.round(mine.reduce((sum, p) => sum + prizeFor(p.position), 0) * 100) / 100;
   g.finance.reserve = Math.round((g.finance.reserve + prize) * 100) / 100;
@@ -146,7 +154,20 @@ export function finishRace(game, index, raceState) {
   if (mine.some((p) => p.position <= 5)) g.finance.top5 = (g.finance.top5 ?? 0) + 1;
   g.calendar[index].done = true;
   g.calendar[index].result = { positions, progress: { gains, injuries }, prize };
-  return g;
+  // Janela de verão: abre com a prova de 1 de agosto (as rivais fazem uma ronda curta) e fecha com a prova seguinte.
+  if (g.calendar[index].date.slice(5) === WINDOWS.summer.from) {
+    const out = rivalRound({ ...g, summer: { open: true, moves: 0 } }, { summer: true });
+    out.game.summer = { open: true, moves: 0 };
+    out.game.summerReport = out.report.rivals.slice(0, 5);
+    return out.game;
+  }
+  return closeSummer(g);
+}
+
+// Fecha a janela de verão (a 16 de agosto já não se mexe no plantel); o ecrã da corrida chama-a ao começar a prova.
+export function closeSummer(game) {
+  if (!game.summer?.open) return game;
+  return { ...game, summer: { open: false, moves: game.summer.moves } };
 }
 
 const byPoints = (a, b) => b.points - a.points || b.wins - a.wins || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
@@ -201,7 +222,9 @@ export function newSeason(game) {
   const prev = previewSeasonEnd(game);
   let g = clone(game);
   g.season += 1;
-  g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, done: false, result: null }));
+  g.date = `${yearOf(g.season)}-01-01`;
+  g.calendar = g.calendar.map((c) => ({ courseId: c.courseId, date: shiftYear(RACE_DATES[c.courseId], yearOf(g.season)), done: false, result: null }));
+  g.summer = { open: false, moves: 0 };
   g.riders = g.riders.map((r) => ({ ...ageRider(r, g.season, g.seed), fadiga: 0, lesao: 0 }));
   const out = retireAndReplace(g);
   g = out.game;

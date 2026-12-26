@@ -11,7 +11,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
   return (
     <Screen
       title={myTeam.name}
-      subtitle={myTeam.points > 0 ? `Época ${model.season} · ${myTeam.rank}.º lugar · ${myTeam.points} pts` : `Época ${model.season} · ainda sem pontos`}
+      subtitle={myTeam.points > 0 ? `${model.today} · ${myTeam.rank}.º lugar · ${myTeam.points} pts` : `${model.today} · ainda sem pontos`}
       right={<TextButton label="Menu" onPress={onMenu} />}
       footer={
         <>
@@ -45,7 +45,7 @@ export default function DashboardScreen({ model, onPlay, onSeasonEnd, onPlantel,
       {nextRace ? (
         <Section title={`Próxima prova (${nextRace.index + 1} de ${nextRace.total})`}>
           <Text style={styles.race}>{nextRace.name}</Text>
-          <Text style={[styles.meta, NUM]}>{nextRace.km} km</Text>
+          <Text style={[styles.meta, NUM]}>{nextRace.date} · {nextRace.km} km · {nextRace.daysTo === 0 ? 'hoje' : `daqui a ${nextRace.daysTo} dias`}</Text>
           <Profile course={nextRace.course} km={0} groups={[]} myGroupIndex={-1} />
         </Section>
       ) : (

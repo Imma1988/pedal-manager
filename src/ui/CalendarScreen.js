@@ -7,19 +7,22 @@ import { C, SP, NUM, F } from './theme';
 export default function CalendarScreen({ model, season, onBack }) {
   return (
     <Screen title="Calendário" subtitle={`Época ${season}`} right={<TextButton label="Voltar" onPress={onBack} />}>
-      {model.map((c) => (
-        <View key={c.index} style={styles.row} accessibilityLabel={`${c.name}, ${c.done ? 'corrida' : c.next ? 'próxima' : 'por correr'}`}>
+      {model.map((c, i) => (
+        <React.Fragment key={c.index}>
+        {i === 0 || model[i - 1].month !== c.month ? <Text style={styles.month}>{c.month}{c.month.startsWith('agosto') ? ' · janela de mercado 1–15 ago' : ''}</Text> : null}
+        <View style={styles.row} accessibilityLabel={`${c.name}, ${c.done ? 'corrida' : c.next ? 'próxima' : 'por correr'}`}>
           <Text style={[styles.idx, NUM, c.next && { color: C.accent }]}>{c.index + 1}</Text>
           <View style={{ flex: 1 }}>
             <Text style={[styles.name, c.next && { color: C.accent }]} numberOfLines={1}>{c.name}</Text>
             <Text style={[styles.sub, NUM]}>
-              {c.km} km · {c.done ? `Vencedor: ${c.winner ?? '—'}` : c.next ? 'Próxima prova' : 'Por correr'}
+              {c.dateLabel} · {c.km} km · {c.done ? `Vencedor: ${c.winner ?? '—'}` : c.next ? 'Próxima prova' : 'Por correr'}
             </Text>
           </View>
           {c.done ? <Text style={[styles.best, NUM]}>{c.myBest ? `${c.myBest}.º` : '—'}</Text> : null}
         </View>
+        </React.Fragment>
       ))}
-      <Text style={styles.note}>À direita: o teu melhor resultado em cada prova.</Text>
+      <Text style={styles.note}>À direita: o teu melhor resultado em cada prova. Mercado: pré-época (inverno) e 1–15 de agosto (verão, no máximo 2 movimentos).</Text>
     </Screen>
   );
 }
@@ -30,5 +33,6 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, color: C.text, fontWeight: '600' },
   sub: { fontSize: 13, color: C.muted, marginTop: 1 },
   best: { fontFamily: F.display, fontSize: 22, color: C.text },
+  month: { fontFamily: F.display, fontSize: 16, color: C.accent, marginTop: SP.md, textTransform: 'capitalize' },
   note: { fontSize: 12, color: C.muted },
 });

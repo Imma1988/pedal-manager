@@ -2,11 +2,11 @@ import { COURSES2026, courseById } from '../src/courses2026';
 import { segmentAt } from '../src/course';
 
 const TIPOS = ['plano', 'colinas', 'pave', 'subida', 'descida', 'final'];
-const ids = ['strade-bianche', 'milano-sanremo', 'ronde-van-vlaanderen', 'paris-roubaix', 'amstel-gold-race', 'fleche-wallonne', 'liege-bastogne-liege', 'il-lombardia'];
+const ids = ['cadel-evans-great-ocean-road', 'omloop-het-nieuwsblad', 'strade-bianche', 'milano-sanremo', 'tour-of-bruges', 'e3-saxo-classic', 'gent-wevelgem', 'dwars-door-vlaanderen', 'ronde-van-vlaanderen', 'paris-roubaix', 'amstel-gold-race', 'fleche-wallonne', 'liege-bastogne-liege', 'eschborn-frankfurt', 'copenhagen-sprint', 'san-sebastian', 'cyclassics-hamburg', 'bretagne-classic', 'gp-quebec', 'gp-montreal', 'il-lombardia'];
 const soma = (c, tipo) => c.segments.filter((s) => s.type === tipo).reduce((a, s) => a + s.km, 0);
 const conta = (c, tipo) => c.segments.filter((s) => s.type === tipo).length;
 
-test('há 8 percursos com os ids e a ordem do calendário', () => {
+test('há 21 percursos com os ids e a ordem do calendário', () => {
   expect(COURSES2026.map((c) => c.id)).toEqual(ids);
 });
 
@@ -69,7 +69,9 @@ test('valores conhecidos de 2026', () => {
   expect(por('milano-sanremo').officialKm).toBe(298);
   expect(por('paris-roubaix').officialKm).toBe(258.3);
   expect(por('liege-bastogne-liege').officialKm).toBe(259.5);
-  expect(por('strade-bianche').officialKm).toBe(201);
+  expect(por('strade-bianche').officialKm).toBe(203);
+  expect(por('amstel-gold-race').officialKm).toBe(257.2);
+  expect(por('il-lombardia').officialKm).toBe(239);
 
   const roubaix = por('paris-roubaix');
   expect(soma(roubaix, 'pave')).toBeGreaterThanOrEqual(52);
@@ -99,4 +101,26 @@ test('valores conhecidos de 2026', () => {
 test('courseById devolve o percurso certo e undefined para id desconhecido', () => {
   expect(courseById('paris-roubaix').name).toMatch(/Roubaix/);
   expect(courseById('nao-existe')).toBeUndefined();
+});
+
+test('cada percurso diz de onde vêm os dados', () => {
+  for (const c of COURSES2026) {
+    expect(['oficial', 'secundária']).toContain(c.fonte);
+    expect(Array.isArray(c.estimatedFields)).toBe(true);
+  }
+  const secundarias = COURSES2026.filter((c) => c.fonte === 'secundária').map((c) => c.id);
+  expect(secundarias.sort()).toEqual(['cadel-evans-great-ocean-road', 'dwars-door-vlaanderen', 'e3-saxo-classic', 'gent-wevelgem', 'omloop-het-nieuwsblad', 'ronde-van-vlaanderen', 'tour-of-bruges']);
+});
+
+test('percursos revistos com os dados oficiais', () => {
+  const por = (id) => courseById(id);
+  expect(conta(por('amstel-gold-race'), 'subida')).toBeGreaterThanOrEqual(30); // 33 subidas oficiais (algumas coladas fundem-se em troços vizinhos)
+  expect(conta(por('liege-bastogne-liege'), 'subida')).toBeGreaterThanOrEqual(10);
+  expect(por('il-lombardia').estimatedFields.length).toBe(2);
+  const strade = por('strade-bianche');
+  expect(Math.abs(soma(strade, 'pave') - 63.1)).toBeLessThanOrEqual(5); // o motor arredonda a km inteiros
+  expect(conta(strade, 'pave')).toBeGreaterThanOrEqual(13);
+  const roubaix = por('paris-roubaix');
+  expect(Math.abs(soma(roubaix, 'pave') - 54.7)).toBeLessThanOrEqual(4);
+  expect(conta(roubaix, 'pave')).toBeGreaterThanOrEqual(25);
 });

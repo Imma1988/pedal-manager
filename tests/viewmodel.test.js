@@ -1,6 +1,9 @@
 import { startGame, startSeason, finishRace, standings } from '../src/game';
 import { dashboardModel, resultModel, seasonEndModel } from '../src/ui/viewmodel';
 import { playRace } from './helpers/playRace';
+import { COURSES2026 } from '../src/courses2026';
+
+const idx = (id) => COURSES2026.findIndex((c) => c.id === id);
 
 let g0;
 let g2;
@@ -8,13 +11,13 @@ let g8;
 beforeAll(() => {
   g0 = startSeason(startGame(1), 'normal');
   g2 = [0, 1].reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
-  g8 = Array.from({ length: 8 }, (_, i) => i).reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
+  g8 = Array.from({ length: COURSES2026.length }, (_, i) => i).reduce((g, i) => finishRace(g, i, playRace(g, i)), g0);
 });
 
 test('dashboardModel mostra a próxima prova, a minha posição e a tabela', () => {
   const m = dashboardModel(g2);
   expect(m.season).toBe(1);
-  expect(m.nextRace).toMatchObject({ id: 'ronde-van-vlaanderen', index: 2, total: 8 });
+  expect(m.nextRace).toMatchObject({ id: 'strade-bianche', index: 2, total: COURSES2026.length });
   expect(m.nextRace.course.segments.length).toBeGreaterThan(5);
   expect(m.teamTable.length).toBeLessThanOrEqual(6);
   expect(m.teamTable.some((t) => t.mine)).toBe(true);
@@ -28,7 +31,7 @@ test('dashboardModel sem corridas por fazer tem nextRace null', () => {
 
 test('resultModel devolve top 10 com pontos e marca os meus', () => {
   const m = resultModel(g2, 1);
-  expect(m.raceName).toBe('Milano-Sanremo');
+  expect(m.raceName).toBe('Omloop Het Nieuwsblad');
   expect(m.top10).toHaveLength(10);
   expect(m.top10[0]).toMatchObject({ position: 1, points: 25 });
   expect(m.mine).toHaveLength(7);
@@ -57,10 +60,10 @@ describe('briefingModel', () => {
   const { briefingModel } = require('../src/ui/viewmodel');
 
   test('Paris-Roubaix: muito pavé, sectores contados e momentos com texto', () => {
-    const m = briefingModel(g0, 3);
+    const m = briefingModel(g0, idx('paris-roubaix'));
     expect(m.name).toBe('Paris-Roubaix');
-    expect(m.index).toBe(3);
-    expect(m.total).toBe(8);
+    expect(m.index).toBe(idx('paris-roubaix'));
+    expect(m.total).toBe(COURSES2026.length);
     expect(m.facts.paveKm).toBeGreaterThan(40);
     expect(m.facts.paveSectors).toBeGreaterThanOrEqual(20);
     expect(m.moments.length).toBeGreaterThanOrEqual(2);
@@ -69,7 +72,7 @@ describe('briefingModel', () => {
   });
 
   test('Liège: muitas subidas e sem pavé', () => {
-    const m = briefingModel(g0, 6);
+    const m = briefingModel(g0, idx('liege-bastogne-liege'));
     expect(m.facts.climbs).toBeGreaterThanOrEqual(8);
     expect(m.facts.paveKm).toBe(0);
   });
@@ -83,7 +86,7 @@ describe('briefingModel', () => {
   });
 
   test('o momento "faltam 30 km" aparece sempre', () => {
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < COURSES2026.length; i++) {
       const m = briefingModel(g0, i);
       expect(m.moments.some((x) => /30 km/.test(x.text))).toBe(true);
     }
@@ -304,9 +307,9 @@ describe('menu e objetivos nos ecrãs', () => {
   const { payroll } = require('../src/finance');
   const { activeSquad } = require('../src/market');
 
-  test('calendarModel: 8 provas, estado, vencedor e o teu melhor', () => {
+  test('calendarModel: todas as provas, estado, vencedor e o teu melhor', () => {
     const m = vm.calendarModel(g2);
-    expect(m).toHaveLength(8);
+    expect(m).toHaveLength(COURSES2026.length);
     expect(m[0]).toMatchObject({ index: 0, done: true, next: false });
     expect(typeof m[0].winner).toBe('string');
     expect(m[0].myBest === null || m[0].myBest >= 1).toBe(true);
@@ -348,5 +351,27 @@ describe('menu e objetivos nos ecrãs', () => {
   test('marketModel.open só na pré-época', () => {
     expect(vm.marketModel(startGame(1)).open).toBe(true);
     expect(vm.marketModel(g0).open).toBe(false);
+  });
+});
+
+describe('datas e proveniência (calendário anual)', () => {
+  const vm = require('../src/ui/viewmodel');
+  test('calendarModel traz data, mês e fonte; a Strade Bianche é a 3.ª e em março', () => {
+    const m = vm.calendarModel(g0);
+    expect(m[2]).toMatchObject({ dateLabel: '7 mar 2026', month: 'março 2026', fonte: 'oficial' });
+    expect(m[0].month).toBe('fevereiro 2026');
+    expect(m.find((x) => x.name === 'Omloop Het Nieuwsblad').fonte).toBe('secundária');
+  });
+  test('dashboardModel mostra a data de hoje e quantos dias faltam para a próxima prova', () => {
+    const d = vm.dashboardModel(g0);
+    expect(d.today).toBe('1 jan 2026');
+    expect(d.nextRace).toMatchObject({ date: '1 fev 2026', daysTo: 31 });
+  });
+  test('briefingModel diz de onde vêm os dados do percurso e o que é estimado', () => {
+    expect(vm.briefingModel(g0, idx('paris-roubaix')).dataNote).toMatch(/oficiais/);
+    const o = vm.briefingModel(g0, idx('omloop-het-nieuwsblad'));
+    expect(o.dataNote).toMatch(/secundárias/);
+    expect(o.dataNote).toMatch(/Estimado no jogo/);
+    expect(o.dateLabel).toBe('28 fev 2026');
   });
 });

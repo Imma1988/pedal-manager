@@ -1,4 +1,5 @@
 import { ATTRS } from './data/attributes';
+import { COURSES2026 } from './courses2026';
 
 // Regras financeiras do jogo. Puro, sem React. Unidade: "M€" de jogo; TODOS os valores são estimativas.
 export const TRAINING_LEVELS = {
@@ -31,8 +32,10 @@ export function strengthRanks(teams, riders) {
 export const budgetForRank = (r) => r2(24 - 1.6 * (r - 1));
 
 // Metade dos valores do passo 3: medido no passo 4, os prémios de uma UAE dominante enchiam a reserva sem limite.
+// O calendário tem 21 provas (eram 8): os prémios por prova escalam com 8/N para a reserva ao fim da época ficar como estava calibrada.
+const RACES_SCALE = COURSES2026.length / 8;
 const PRIZES = [1.0, 0.6, 0.4, 0.25, 0.2, 0.15, 0.12, 0.1, 0.08, 0.05];
-export const prizeFor = (position) => PRIZES[position - 1] ?? 0;
+export const prizeFor = (position) => ((PRIZES[position - 1] ?? 0) / RACES_SCALE);
 
 // Níveis de objetivo: cada nível multiplica os ganhos e as perdas base e dá um bónus em M€ se for cumprido. Estimativas.
 export const OBJECTIVE_LEVELS = ['seguro', 'normal', 'ambicioso'];
@@ -44,9 +47,12 @@ export const LEVEL_EFFECT = {
 const BASE = { rep: 5, budget: 0.075, failRep: 10 }; // por objetivo cumprido/falhado, no nível normal
 const levelOf = (l) => (OBJECTIVE_LEVELS.includes(l) ? l : 'normal');
 
-const wins = (n) => ({ id: 'wins', n, text: `Ganhar pelo menos ${n} ${n === 1 ? 'prova' : 'provas'}` });
-const podium = { id: 'podium', n: 1, text: 'Pelo menos 1 pódio (top 3) de um ciclista teu' };
-const top5 = { id: 'top5', n: 1, text: 'Pelo menos 1 ciclista teu no top 5 de uma prova' };
+const sc = (n) => Math.max(1, Math.round(n * RACES_SCALE)); // contagens de objetivos escalam com o nº de provas
+const wins = (base) => { const n = sc(base); return { id: 'wins', n, text: `Ganhar pelo menos ${n} ${n === 1 ? 'prova' : 'provas'}` }; };
+const podiumN = sc(1);
+const podium = { id: 'podium', n: podiumN, text: `Pelo menos ${podiumN} ${podiumN === 1 ? 'pódio' : 'pódios'} (top 3) de ciclistas teus` };
+const top5N = sc(1);
+const top5 = { id: 'top5', n: top5N, text: `Pelo menos ${top5N} ${top5N === 1 ? 'resultado' : 'resultados'} de ciclistas teus no top 5 de uma prova` };
 
 // Dois objetivos por época, conforme a posição `k` da equipa na força (1–10) e o nível escolhido para cada um.
 export function makeObjectives(k, levels = {}) {
