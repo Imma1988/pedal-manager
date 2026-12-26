@@ -21,6 +21,9 @@ import SeasonEndScreen from './src/ui/SeasonEndScreen';
 import { startGame, startSeason, acceptOffer, finishRace, newSeason, isSeasonOver, currentRace, closeSummer } from './src/game';
 import { dashboardModel, briefingModel, resultModel, seasonEndModel, lineupModel, initialSelection, toggleSelection, setLeader, rosterModel, setFocus, allAuto, preseasonModel, offersModel, marketModel, calendarModel, standingsModel, financeModel } from './src/ui/viewmodel';
 import { saveGame, loadStatus } from './src/ui/storage';
+import { createSession, simulateRace } from './src/ui/session';
+import { raceField, raceSeed } from './src/game';
+import { courseById } from './src/courses2026';
 
 // Pergunta sim/não (no navegador, onde Alert não existe, usa confirm).
 function confirmar(titulo, texto, onSim) {
@@ -44,6 +47,7 @@ export default function App() {
   const [game, setGame] = useState(null);
   const [screen, setScreen] = useState({ name: 'home' });
   const [saveFailed, setSaveFailed] = useState(false);
+  const [simulating, setSimulating] = useState(false);
 
   useEffect(() => {
     loadStatus().then(({ game: g, outdated: old }) => {
@@ -142,6 +146,19 @@ export default function App() {
         onToggle={(id) => upd(toggleSelection(screen.selection, id, blocked))}
         onLeader={(id) => upd(setLeader(screen.selection, id, blocked))}
         onSuggest={() => upd(initialSelection(game, screen.index))}
+        simulating={simulating}
+        onSimulate={() => {
+          setSimulating(true);
+          // Dá um instante ao ecrã para mostrar "A simular…" antes de o motor ocupar o fio.
+          setTimeout(async () => {
+            const base = closeSummer(game);
+            const sess = createSession({ seed: raceSeed(base, screen.index), course: courseById(base.calendar[screen.index].courseId), field: raceField(base, screen.index, screen.selection) });
+            const g = finishRace(base, screen.index, simulateRace(sess));
+            await persist(g);
+            setSimulating(false);
+            setScreen({ name: 'result', index: screen.index });
+          }, 50);
+        }}
         onStart={() => { const fechado = closeSummer(game); if (fechado !== game) persist(fechado); setScreen({ name: 'race', index: screen.index, lineup: screen.selection }); }}
         onBack={() => setScreen({ name: 'briefing', index: screen.index })}
       />

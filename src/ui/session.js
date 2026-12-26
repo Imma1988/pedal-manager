@@ -1,4 +1,4 @@
-import { createRace, stepKm } from '../engine';
+import { createRace, stepKm, isFinished } from '../engine';
 import { aiOrders } from '../ai';
 import { generateField } from '../field';
 import { keyMoments, momentInfo, sampleClassic } from '../course';
@@ -89,4 +89,15 @@ export function tick(session) {
     session.state.log.push({ km, kind: 'momento', riderId: null, text: `Km ${km}: ${momentInfo(session.state.course, next)}`, cause: 'A corrida parou: dá as tuas ordens' });
   }
   return events;
+}
+
+// Corre o resto da prova de uma vez, com as ordens atuais e sem parar nos momentos-chave. Devolve o estado final.
+export function simulateRace(session) {
+  let guard = 0;
+  while (!isFinished(session.state)) {
+    tick(session);
+    if (session.paused) resume(session);
+    if (++guard > 3000) throw new Error('a corrida não termina');
+  }
+  return session.state;
 }

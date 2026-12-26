@@ -7,7 +7,7 @@ import { energyColor } from './format';
 
 // Convocatória: 7 ciclistas e um líder. Tocar escolhe ou retira; "Líder" marca o líder; "Sugestão" repõe a escolha automática.
 // Arranca já com a sugestão, por isso dá para largar com um toque.
-export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onStart, onBack }) {
+export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onStart, onSimulate, simulating, onBack }) {
   return (
     <Screen
       title="Convocatória"
@@ -18,7 +18,8 @@ export default function LineupScreen({ model, onToggle, onLeader, onSuggest, onS
           <Text style={[styles.count, NUM]} accessibilityLiveRegion="polite">
             {model.chosen}/{model.size} escolhidos{model.leaderId ? '' : ' · falta marcar o líder'}
           </Text>
-          <Button label="Largar" onPress={onStart} disabled={!model.canStart} />
+          <Button label="Largar" onPress={onStart} disabled={!model.canStart || simulating} />
+          <Button label={simulating ? 'A simular…' : 'Simular'} onPress={onSimulate} disabled={!model.canStart || simulating} secondary />
           <Button label="Sugestão" onPress={onSuggest} secondary />
         </>
       }

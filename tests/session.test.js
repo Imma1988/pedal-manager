@@ -1,4 +1,4 @@
-import { createSession, setPlayer, tick, resume } from '../src/ui/session';
+import { createSession, setPlayer, tick, resume, simulateRace } from '../src/ui/session';
 import { isFinished, results } from '../src/engine';
 
 test('a sessão pausa nos momentos-chave (e nos ataques de líderes rivais) e retoma a pedido', () => {
@@ -126,4 +126,31 @@ test('createSession usa o plantel recebido e respeita a fadiga', () => {
   const r = s.state.riders.find((x) => x.id === lider.id);
   expect(r.fadiga).toBe(50);
   expect(r.energy).toBeCloseTo(85);
+});
+
+test('simulateRace dá o mesmo resultado que jogar até ao fim sem ordens e ignora as pausas', () => {
+  const manual = createSession({ seed: 7 });
+  let guard = 0;
+  while (!isFinished(manual.state)) {
+    tick(manual);
+    if (manual.paused) resume(manual);
+    if (++guard > 3000) throw new Error('não termina');
+  }
+  const auto = createSession({ seed: 7 });
+  const r = simulateRace(auto);
+  expect(r).toBe(auto.state);
+  expect(isFinished(auto.state)).toBe(true);
+  expect(auto.paused).toBe(false);
+  expect(results(auto.state)).toEqual(results(manual.state));
+});
+
+test('simulateRace a meio da corrida continua com as ordens atuais', () => {
+  const s = createSession({ seed: 7 });
+  setPlayer(s, { leader: 'atacar', effort: 'alto' });
+  for (let i = 0; i < 30; i++) tick(s);
+  const km = s.state.km;
+  simulateRace(s);
+  expect(km).toBeLessThan(s.state.course.totalKm);
+  expect(isFinished(s.state)).toBe(true);
+  expect(results(s.state)).toHaveLength(70);
 });

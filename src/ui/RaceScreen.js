@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, FlatList, ScrollView, StyleSheet, Platform, StatusBar } from 'react-native';
 import { groups as getGroups, results, isFinished } from '../engine';
-import { createSession, setPlayer, tick, resume, PLAYER_TEAM } from './session';
+import { createSession, setPlayer, tick, resume, simulateRace, PLAYER_TEAM } from './session';
 import { raceField, raceSeed } from '../game';
 import { courseById } from '../courses2026';
 import Profile from './Profile';
@@ -59,6 +59,12 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
     return () => clearTimeout(id);
   }, [speed, s, finished]);
 
+  const simulateRest = () => {
+    simulateRace(s);
+    setSpeed(0);
+    setOpenRider(null);
+    bump();
+  };
   const onSpeed = (v) => {
     if (v > 0 && s.paused) resume(s);
     setSpeed(v);
@@ -85,7 +91,14 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.race, paused && { color: C.accent }]} numberOfLines={1}>{paused ? s.pauseText ?? 'Momento-chave: ordens' : state.course.name}</Text>
-          <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
+          <View style={styles.kmRow}>
+            <Text style={[styles.km, NUM]}>km {Math.round(state.km)}<Text style={styles.kmTotal}> / {state.course.totalKm}</Text></Text>
+            {finished ? null : (
+              <Pressy onPress={simulateRest} accessibilityLabel="Simular o resto da corrida com as ordens atuais" style={styles.simBtn}>
+                <Text style={styles.simText}>Simular o resto</Text>
+              </Pressy>
+            )}
+          </View>
         </View>
         {finished ? null : <TimeControl speed={speed} onSpeed={onSpeed} />}
       </View>
@@ -99,7 +112,7 @@ export default function RaceScreen({ game, raceIndex, lineup, onFinish }) {
           <Text style={[styles.sub, NUM]}>
             {myIdx === 0 ? 'Grupo da frente' : `${myIdx + 1}.º grupo, ${fmtGap(here.gapSec)}`}, {here.riderIds.length} {here.riderIds.length === 1 ? 'ciclista' : 'ciclistas'}
           </Text>
-          <Text style={[styles.sub, NUM]}>Forma {leader.forma} · Fadiga {leader.fadiga} · Moral {leader.moral}</Text>
+          <Text style={[styles.sub, NUM]}>Forma {Math.round(leader.forma)} · Fadiga {Math.round(leader.fadiga)} · Moral {Math.round(leader.moral)}</Text>
         </View>
         <View style={styles.energyBox}>
           <Text style={[styles.energy, { color: energyColor(leader.energy) }]}>{Math.round(leader.energy)}</Text>
@@ -257,6 +270,9 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: SP.lg, paddingBottom: SP.xs, gap: SP.md },
   race: { fontSize: 14, color: C.muted },
   km: { fontFamily: F.display, fontSize: 28, lineHeight: 30, color: C.text },
+  kmRow: { flexDirection: 'row', alignItems: 'center', gap: SP.md },
+  simBtn: { minHeight: 36, paddingHorizontal: SP.md, borderRadius: R.sm, borderWidth: 1, borderColor: C.line, justifyContent: 'center' },
+  simText: { fontSize: 13, color: C.muted, fontWeight: '600' },
   kmTotal: { fontFamily: F.semi, fontSize: 16, color: C.muted },
   progress: { paddingHorizontal: SP.lg, paddingBottom: SP.xs },
   leader: { flexDirection: 'row', alignItems: 'flex-start', gap: SP.md, paddingHorizontal: SP.lg, paddingTop: SP.xs },
